@@ -1,12 +1,11 @@
 import React from 'react'
-import { motion } from 'framer-motion'
 
 /**
  * Card — surface container.
  *
  * variant: 'default' | 'bordered' | 'elevated' | 'ghost'
  * padding: 'none' | 'sm' | 'md' | 'lg'
- * hoverable: adds hover lift effect
+ * hoverable: adds subtle hover border/shadow
  */
 
 const variants = {
@@ -33,21 +32,19 @@ export default function Card({
   ...props
 }) {
   return (
-    <motion.div
-      whileHover={hoverable ? { y: -2, boxShadow: '0 8px 32px rgba(0,0,0,0.10)' } : {}}
-      transition={{ duration: 0.2 }}
+    <div
       onClick={onClick}
       className={[
-        'rounded-2xl overflow-hidden',
+        'rounded-2xl overflow-hidden transition-colors',
         variants[variant],
         paddings[padding],
-        hoverable ? 'cursor-pointer' : '',
+        hoverable ? 'cursor-pointer hover:border-brand-300' : '',
         className,
       ].join(' ')}
       {...props}
     >
       {children}
-    </motion.div>
+    </div>
   )
 }
 

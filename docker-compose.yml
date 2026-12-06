@@ -1,0 +1,69 @@
+version: '3.8'
+
+services:
+  # ── PostgreSQL Database ─────────────────────────────────────────────────────
+  db:
+    image: postgres:15-alpine
+    container_name: swasthasetu-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: swasthasetu_password
+      POSTGRES_DB: swasthasetu
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/schema.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d swasthasetu"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── Python/Flask ML Microservice ────────────────────────────────────────────
+  ml-service:
+    build:
+      context: ./ml
+      dockerfile: Dockerfile
+    container_name: swasthasetu-ml
+    restart: unless-stopped
+    environment:
+      - ML_PORT=5001
+      - PYTHONUNBUFFERED=1
+    ports:
+      - "5001:5001"
+    volumes:
+      - ./ml/saved_models:/app/saved_models
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:5001/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ── Node.js Express Backend ─────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: swasthasetu-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      ml-service:
+        condition: service_started
+    environment:
+      - PORT=4000
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://postgres:swasthasetu_password@db:5432/swasthasetu
+      - JWT_SECRET=swasthasetu-jwt-secret-production
+      - ML_API_URL=http://ml-service:5001/analyze
+      - GROQ_API_KEY=${GROQ_API_KEY}
+    ports:
+      - "4000:4000"
+    volumes:
+      - ./backend/uploads:/app/uploads
+
+volumes:
+  postgres_data:

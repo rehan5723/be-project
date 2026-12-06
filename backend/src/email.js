@@ -4,7 +4,9 @@ async function sendPasswordResetEmail({ to, name, token }) {
   }
 
   const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000'
+
   const resetUrl = `${frontendUrl}/reset-password?token=${encodeURIComponent(token)}`
+  
   const response = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: {

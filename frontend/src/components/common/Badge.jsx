@@ -43,14 +43,17 @@ export default function Badge({
   dot = false,
   className = '',
 }) {
+  const variantClass = variants[variant] || variants.default
+  const sizeClass = sizes[size] || sizes.md
+
   return (
     <span
       className={[
         'inline-flex items-center gap-1.5 rounded-full font-semibold',
-        variants[variant],
-        sizes[size],
+        variantClass,
+        sizeClass,
         className,
-      ].join(' ')}
+      ].filter(Boolean).join(' ')}
     >
       {dot && dots[variant] && (
         <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${dots[variant]}`} />

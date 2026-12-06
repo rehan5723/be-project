@@ -1,5 +1,4 @@
 import React from 'react'
-import { motion } from 'framer-motion'
 import { Construction } from 'lucide-react'
 
 /**
@@ -7,12 +6,7 @@ import { Construction } from 'lucide-react'
  */
 export default function PlaceholderPage({ title, description, icon: Icon = Construction }) {
   return (
-    <motion.div
-      className="flex flex-col items-center justify-center min-h-[70vh] p-8 text-center"
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-    >
+    <div className="flex flex-col items-center justify-center min-h-[70vh] p-8 text-center">
       <div className="w-16 h-16 rounded-2xl bg-brand-50 border border-brand-100 flex items-center justify-center mb-5 shadow-sm">
         <Icon size={28} className="text-brand-400" />
       </div>
@@ -23,6 +17,6 @@ export default function PlaceholderPage({ title, description, icon: Icon = Const
       <div className="mt-6 px-4 py-2 rounded-full bg-brand-50 border border-brand-100 text-[12px] font-semibold text-brand-500">
         Coming Soon
       </div>
-    </motion.div>
+    </div>
   )
 }

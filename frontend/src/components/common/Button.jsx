@@ -1,5 +1,4 @@
 import React from 'react'
-import { motion } from 'framer-motion'
 import { Loader2 } from 'lucide-react'
 
 /**
@@ -10,13 +9,13 @@ import { Loader2 } from 'lucide-react'
  */
 
 const base =
-  'inline-flex items-center justify-center gap-2 font-semibold rounded-xl transition-all duration-200 ' +
+  'inline-flex items-center justify-center gap-2 font-semibold rounded-xl transition-colors duration-150 ' +
   'focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 ' +
   'disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer select-none'
 
 const variants = {
   primary:
-    'bg-brand-gradient text-white shadow-brand hover:brightness-110 hover:-translate-y-[1px] active:translate-y-0',
+    'bg-brand-500 text-white hover:bg-brand-600 active:bg-brand-700',
   secondary:
     'bg-surface-100 text-ink-900 border border-surface-200 hover:bg-surface-200 active:bg-surface-300',
   ghost:
@@ -24,7 +23,7 @@ const variants = {
   outline:
     'bg-transparent text-brand-500 border border-brand-500 hover:bg-brand-50 active:bg-brand-100',
   danger:
-    'bg-danger-500 text-white hover:bg-red-600 hover:-translate-y-[1px] active:translate-y-0',
+    'bg-danger-500 text-white hover:bg-red-600 active:bg-red-700',
 }
 
 const sizes = {
@@ -46,8 +45,7 @@ export default function Button({
   ...props
 }) {
   return (
-    <motion.button
-      whileTap={{ scale: disabled || loading ? 1 : 0.97 }}
+    <button
       className={[
         base,
         variants[variant],
@@ -67,6 +65,6 @@ export default function Button({
       {!loading && rightIcon && (
         <span className="flex-shrink-0">{rightIcon}</span>
       )}
-    </motion.button>
+    </button>
   )
 }

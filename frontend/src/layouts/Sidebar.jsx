@@ -1,6 +1,5 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
 import {
   LayoutDashboard,
   FileText,
@@ -45,53 +44,36 @@ export default function Sidebar({ collapsed, onToggle }) {
   const location = useLocation()
 
   return (
-    <motion.aside
-      animate={{ width: collapsed ? 72 : 240 }}
-      transition={{ duration: 0.28, ease: [0.4, 0, 0.2, 1] }}
-      className="relative flex-shrink-0 flex flex-col bg-white border-r border-surface-200 h-screen overflow-hidden z-20"
+    <aside
+      style={{ width: collapsed ? 72 : 240 }}
+      className="relative flex-shrink-0 flex flex-col bg-white border-r border-surface-200 h-screen overflow-hidden z-20 sidebar-transition"
     >
       {/* Logo area */}
       <div className="flex items-center gap-3 px-4 h-16 border-b border-surface-200 overflow-hidden flex-shrink-0">
-        <div className="flex-shrink-0 w-9 h-9 rounded-xl bg-brand-gradient flex items-center justify-center shadow-brand">
+        <div className="flex-shrink-0 w-9 h-9 rounded-xl bg-brand-500 flex items-center justify-center">
           <Activity size={18} className="text-white" />
         </div>
-        <AnimatePresence initial={false}>
-          {!collapsed && (
-            <motion.div
-              initial={{ opacity: 0, width: 0 }}
-              animate={{ opacity: 1, width: 'auto' }}
-              exit={{ opacity: 0, width: 0 }}
-              transition={{ duration: 0.22 }}
-              className="overflow-hidden whitespace-nowrap"
-            >
-              <span className="text-[15px] font-extrabold brand-gradient tracking-tight">
-                Swasthya Setu
-              </span>
-              <p className="text-[9px] font-medium text-ink-300 uppercase tracking-widest mt-[-1px]">
-                AI Healthcare
-              </p>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {!collapsed && (
+          <div className="overflow-hidden whitespace-nowrap">
+            <span className="text-[15px] font-bold text-brand-600 tracking-tight">
+              Swasthya Setu
+            </span>
+            <p className="text-[10px] font-medium text-ink-400 uppercase tracking-wider mt-[-1px]">
+              AI Healthcare
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Nav groups */}
       <nav className="flex-1 overflow-y-auto py-4 scrollbar-thin">
         {navItems.map((group) => (
           <div key={group.group} className="mb-4">
-            <AnimatePresence initial={false}>
-              {!collapsed && (
-                <motion.p
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.18 }}
-                  className="px-4 mb-1 text-[10px] font-bold uppercase tracking-widest text-ink-300"
-                >
-                  {group.group}
-                </motion.p>
-              )}
-            </AnimatePresence>
+            {!collapsed && (
+              <p className="px-4 mb-1 text-[10px] font-bold uppercase tracking-widest text-ink-300">
+                {group.group}
+              </p>
+            )}
 
             {group.items.map(({ to, icon: Icon, label }) => {
               const active = location.pathname === to
@@ -111,19 +93,11 @@ export default function Sidebar({ collapsed, onToggle }) {
                     size={18}
                     className={`flex-shrink-0 ${active ? 'text-brand-500' : ''}`}
                   />
-                  <AnimatePresence initial={false}>
-                    {!collapsed && (
-                      <motion.span
-                        initial={{ opacity: 0, width: 0 }}
-                        animate={{ opacity: 1, width: 'auto' }}
-                        exit={{ opacity: 0, width: 0 }}
-                        transition={{ duration: 0.2 }}
-                        className="overflow-hidden whitespace-nowrap"
-                      >
-                        {label}
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
+                  {!collapsed && (
+                    <span className="overflow-hidden whitespace-nowrap">
+                      {label}
+                    </span>
+                  )}
 
                   {/* Active indicator dot */}
                   {active && !collapsed && (
@@ -147,6 +121,6 @@ export default function Sidebar({ collapsed, onToggle }) {
           : <ChevronLeft size={18} />
         }
       </button>
-    </motion.aside>
+    </aside>
   )
 }

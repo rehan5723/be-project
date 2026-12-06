@@ -1,0 +1,163 @@
+{
+  "model": "EfficientNet-B0 (feature extraction)",
+  "mode": "kaggle",
+  "labels": [
+    "Normal",
+    "Pneumonia"
+  ],
+  "epochs": 30,
+  "best_val_acc": 1.0,
+  "test_accuracy": 0.8542,
+  "history": [
+    {
+      "epoch": 1,
+      "train_acc": 0.8663726993865031,
+      "val_acc": 0.9375
+    },
+    {
+      "epoch": 2,
+      "train_acc": 0.9250383435582822,
+      "val_acc": 0.9375
+    },
+    {
+      "epoch": 3,
+      "train_acc": 0.9386503067484663,
+      "val_acc": 0.875
+    },
+    {
+      "epoch": 4,
+      "train_acc": 0.9440184049079755,
+      "val_acc": 0.9375
+    },
+    {
+      "epoch": 5,
+      "train_acc": 0.9482361963190185,
+      "val_acc": 0.9375
+    },
+    {
+      "epoch": 6,
+      "train_acc": 0.9526457055214724,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 7,
+      "train_acc": 0.9580138036809815,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 8,
+      "train_acc": 0.9564800613496932,
+      "val_acc": 0.9375
+    },
+    {
+      "epoch": 9,
+      "train_acc": 0.9562883435582822,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 10,
+      "train_acc": 0.9589723926380368,
+      "val_acc": 0.9375
+    },
+    {
+      "epoch": 11,
+      "train_acc": 0.9574386503067485,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 12,
+      "train_acc": 0.9606978527607362,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 13,
+      "train_acc": 0.9633819018404908,
+      "val_acc": 0.9375
+    },
+    {
+      "epoch": 14,
+      "train_acc": 0.9652990797546013,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 15,
+      "train_acc": 0.9624233128834356,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 16,
+      "train_acc": 0.9605061349693251,
+      "val_acc": 0.9375
+    },
+    {
+      "epoch": 17,
+      "train_acc": 0.9606978527607362,
+      "val_acc": 0.9375
+    },
+    {
+      "epoch": 18,
+      "train_acc": 0.9654907975460123,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 19,
+      "train_acc": 0.9651073619631901,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 20,
+      "train_acc": 0.9633819018404908,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 21,
+      "train_acc": 0.9614647239263804,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 22,
+      "train_acc": 0.9635736196319018,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 23,
+      "train_acc": 0.9649156441717791,
+      "val_acc": 0.9375
+    },
+    {
+      "epoch": 24,
+      "train_acc": 0.968941717791411,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 25,
+      "train_acc": 0.9660659509202454,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 26,
+      "train_acc": 0.9672162576687117,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 27,
+      "train_acc": 0.9652990797546013,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 28,
+      "train_acc": 0.968941717791411,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 29,
+      "train_acc": 0.9672162576687117,
+      "val_acc": 1.0
+    },
+    {
+      "epoch": 30,
+      "train_acc": 0.9679831288343558,
+      "val_acc": 1.0
+    }
+  ]
+}

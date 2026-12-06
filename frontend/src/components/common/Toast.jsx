@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { motion, AnimatePresence } from 'framer-motion'
 import { CheckCircle2, XCircle, AlertTriangle, Info, X } from 'lucide-react'
 
 /* ── Context ─────────────────────────────────────────── */
@@ -32,12 +31,7 @@ const iconColor = {
 /* ── Single toast item ───────────────────────────────── */
 function ToastItem({ id, type = 'info', title, message, onDismiss }) {
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, x: 60, scale: 0.96 }}
-      animate={{ opacity: 1, x: 0, scale: 1 }}
-      exit={{ opacity: 0, x: 60, scale: 0.96 }}
-      transition={{ duration: 0.28, ease: [0.34, 1.56, 0.64, 1] }}
+    <div
       className={[
         'flex items-start gap-3 w-80 max-w-full px-4 py-3.5 rounded-xl shadow-card-hover',
         styleMap[type],
@@ -60,7 +54,7 @@ function ToastItem({ id, type = 'info', title, message, onDismiss }) {
       >
         <X size={14} />
       </button>
-    </motion.div>
+    </div>
   )
 }
 
@@ -90,11 +84,9 @@ export function ToastProvider({ children }) {
           aria-live="polite"
           aria-label="Notifications"
         >
-          <AnimatePresence mode="popLayout">
-            {toasts.map((t) => (
-              <ToastItem key={t.id} {...t} onDismiss={dismiss} />
-            ))}
-          </AnimatePresence>
+          {toasts.map((t) => (
+            <ToastItem key={t.id} {...t} onDismiss={dismiss} />
+          ))}
         </div>,
         document.body
       )}

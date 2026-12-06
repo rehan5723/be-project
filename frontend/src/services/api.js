@@ -26,12 +26,12 @@ async function request(path, options = {}) {
 
 /* ── Auth ────────────────────────────────────────────── */
 
-export async function loginUser({ identifier, password }) {
-  return request('/auth/login', { method: 'POST', body: JSON.stringify({ identifier, password }) })
+export async function loginUser({ identifier, country, password }) {
+  return request('/auth/login', { method: 'POST', body: JSON.stringify({ identifier, country, password }) })
 }
 
-export async function registerUser({ name, email, mobile, password }) {
-  return request('/auth/register', { method: 'POST', body: JSON.stringify({ name, email, mobile, password }) })
+export async function registerUser({ name, email, mobile, country, password }) {
+  return request('/auth/register', { method: 'POST', body: JSON.stringify({ name, email, mobile, country, password }) })
 }
 
 export async function requestPasswordReset(email) {

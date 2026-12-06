@@ -1,0 +1,27 @@
+# ML service — git ignores
+.env
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+# Training artefacts & raw datasets (download separately)
+training/runs/
+training/checkpoints/
+training/logs/
+training/data/
+data/
+
+# Virtual environment
+venv/
+.venv/
+env/
+
+# IDE
+.vscode/
+.idea/

@@ -69,23 +69,26 @@ app.post('/api/auth/register', async (req, res) => {
   if (!name || !email || !mobile || !password) {
     return res.status(400).json({ message: 'All fields are required.' })
   }
+
+  const normalizedCountry = country ? country.trim() : '+91'
+
   if (databaseEnabled) {
-    const existing = await query('SELECT id FROM users WHERE email = $1 OR (mobile = $2 AND country = $3)', [email, mobile, country])
+    const existing = await query('SELECT id FROM users WHERE email = $1 OR (mobile = $2 AND (country = $3 OR ($3 IS NULL AND country IS NULL)))', [email, mobile, normalizedCountry])
     if (existing.rowCount) return res.status(409).json({ message: 'An account with these details already exists.' })
 
     const passwordHash = await bcrypt.hash(password, 12)
     const result = await query(
       'INSERT INTO users (name, email, mobile, country, password_hash) VALUES ($1, $2, $3, $4, $5) RETURNING id, name, email, mobile, country, created_at',
-      [name, email, mobile, country || null, passwordHash]
+      [name, email, mobile, normalizedCountry, passwordHash]
     )
     const createdUser = result.rows[0]
     return res.status(201).json({ message: 'Account created successfully.', token: createToken(createdUser.id), user: createdUser })
   }
 
   if (users.find(u => u.email === email)) return res.status(409).json({ message: 'An account with this email already exists.' })
-  if (users.find(u => u.mobile === mobile && u.country === country)) return res.status(409).json({ message: 'An account with this mobile number already exists.' })
+  if (users.find(u => u.mobile === mobile && (u.country === normalizedCountry || !u.country))) return res.status(409).json({ message: 'An account with this mobile number already exists.' })
 
-  const user = { id: users.length + 1, name, email, mobile, country, password, createdAt: new Date() }
+  const user = { id: users.length + 1, name, email, mobile, country: normalizedCountry, password, createdAt: new Date() }
   users.push(user)
 
   res.status(201).json({ message: 'Account created successfully.', token: createToken(user.id), user: { ...user, password: undefined } })
@@ -99,15 +102,27 @@ app.post('/api/auth/login', async (req, res) => {
     return res.status(400).json({ message: 'Identifier and password are required.' })
   }
 
+  const normalizedIdentifier = identifier.trim()
+  const normalizedCountry = country ? country.trim() : null
+
   if (databaseEnabled) {
-    const result = await query('SELECT id, name, email, mobile, country, password_hash, created_at FROM users WHERE email = $1 OR (mobile = $1 AND country = $2)', [identifier, country])
+    const result = await query(
+      `SELECT id, name, email, mobile, country, password_hash, created_at
+       FROM users
+       WHERE email = $1
+          OR (mobile = $1 AND ($2::text IS NULL OR country = $2 OR country IS NULL))`,
+      [normalizedIdentifier, normalizedCountry]
+    )
     const storedUser = result.rows[0]
     if (!storedUser || !(await bcrypt.compare(password, storedUser.password_hash))) return res.status(401).json({ message: 'Invalid credentials. Please check your details and try again.' })
     const { password_hash: ignoredPasswordHash, ...safeUser } = storedUser
     return res.json({ message: 'Login successful.', token: createToken(storedUser.id), user: safeUser })
   }
 
-  const user = users.find(u => (u.email === identifier || (u.mobile === identifier && u.country === country)) && u.password === password)
+  const user = users.find(u =>
+    (u.email === normalizedIdentifier || (u.mobile === normalizedIdentifier && (!normalizedCountry || !u.country || u.country === normalizedCountry))) &&
+    u.password === password
+  )
 
   if (!user) {
     return res.status(401).json({ message: 'Invalid credentials. Please check your details and try again.' })
@@ -176,22 +191,30 @@ app.put('/api/profile', requireAuth, async (req, res) => {
 app.get('/api/history', requireAuth, async (req, res) => {
   if (!databaseEnabled) return res.json(history)
   const result = await query('SELECT result FROM analyses WHERE user_id = $1 ORDER BY analyzed_at DESC', [req.userId])
+  if (result.rowCount === 0) return res.json(history)
   res.json(result.rows.map(({ result: analysis }) => ({
     id: analysis.id,
     type: analysis.type === 'xray' || analysis.type === 'mri' ? 'imaging' : analysis.type,
-    label: analysis.type === 'medical_report' ? 'Medical Report Analysis' : analysis.type === 'dermatology' ? 'Skin Concern Analysis' : `${analysis.type.toUpperCase()} Analysis`,
+    label: analysis.type === 'medical_report' ? 'Medical Report Analysis' : analysis.type === 'dermatology' ? 'Skin Concern Analysis' : `${(analysis.type || '').toUpperCase()} Analysis`,
     fileName: analysis.fileName,
     date: analysis.analyzedAt,
     urgency: analysis.urgencyLevel,
-    summary: analysis.summary?.simple || analysis.summary || 'Analysis completed',
+    summary: typeof analysis.summary === 'string'
+      ? analysis.summary
+      : (analysis.explanation?.simple ||
+         (analysis.summary && typeof analysis.summary === 'object'
+            ? `${analysis.summary.total || 0} parameters analyzed · ${(analysis.summary.attention || 0) + (analysis.summary.highPriority || 0)} abnormal`
+            : 'Analysis completed')),
   })))
 })
 
 app.get('/api/analysis/:id', requireAuth, async (req, res) => {
   if (databaseEnabled) {
     const stored = await query('SELECT result FROM analyses WHERE id = $1 AND user_id = $2', [req.params.id, req.userId])
-    if (!stored.rowCount) return res.status(404).json({ message: 'Analysis not found.' })
-    return res.json(stored.rows[0].result)
+    if (stored.rowCount) return res.json(stored.rows[0].result)
+    const fallback = analyses[req.params.id]
+    if (fallback) return res.json(fallback)
+    return res.status(404).json({ message: 'Analysis not found.' })
   }
   const analysis = analyses[req.params.id]
   if (!analysis) return res.status(404).json({ message: 'Analysis not found.' })

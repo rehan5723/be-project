@@ -40,14 +40,14 @@ export function AuthProvider({ children }) {
 
   const isAuthenticated = Boolean(user)
 
-  const login = useCallback(async ({ identifier, password }) => {
+  const login = useCallback(async ({ identifier, country, password }) => {
     if (!identifier?.trim() || !password?.trim()) {
       throw new Error('Please enter your mobile number or email and password.')
     }
 
     setLoading(true)
     try {
-      const response = await loginUser({ identifier, password })
+      const response = await loginUser({ identifier: identifier.trim(), country, password })
       const sessionUser = response.user
       setUser(sessionUser)
       saveSession(sessionUser, response.token)
@@ -57,14 +57,14 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  const register = useCallback(async ({ name, email, mobile, password }) => {
+  const register = useCallback(async ({ name, email, mobile, country, password }) => {
     if (!name?.trim() || !email?.trim() || !mobile?.trim() || !password) {
       throw new Error('All fields are required.')
     }
 
     setLoading(true)
     try {
-      const response = await registerUser({ name: name.trim(), email: email.trim(), mobile, password })
+      const response = await registerUser({ name: name.trim(), email: email.trim(), mobile, country, password })
       const sessionUser = response.user
       setUser(sessionUser)
       saveSession(sessionUser, response.token)

@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -108,12 +107,7 @@ export default function Imaging() {
   }
 
   return (
-    <motion.div
-      className="p-6 lg:p-8 max-w-6xl mx-auto"
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-    >
+    <div className="p-6 lg:p-8 max-w-6xl mx-auto">
       <div className="mb-8 flex items-start gap-3">
         <div className="w-11 h-11 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center flex-shrink-0">
           <Scan size={21} className="text-teal-600" />
@@ -197,16 +191,16 @@ export default function Imaging() {
 
       {result && !processing && <div className="flex flex-col gap-6">
         <Card variant="bordered" className="border-l-4 border-l-teal-500">
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4"><div><p className="text-[11px] font-bold uppercase tracking-widest text-teal-600">Preliminary review complete</p><h2 className="text-[18px] font-bold text-ink-900 mt-1">{result.fileName}</h2><p className="text-[12px] text-ink-500 mt-1">{result.region} · Analyzed {formatDate(result.analyzedAt)}</p></div><Badge variant={result.urgencyLevel} dot>{result.urgencyLevel.charAt(0).toUpperCase() + result.urgencyLevel.slice(1)} priority</Badge></div>
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4"><div><p className="text-[11px] font-bold uppercase tracking-widest text-teal-600">Preliminary review complete</p><h2 className="text-[18px] font-bold text-ink-900 mt-1">{result.fileName}</h2><p className="text-[12px] text-ink-500 mt-1">{result.region} · Analyzed {formatDate(result.analyzedAt)}</p></div><Badge variant={result.urgencyLevel || 'low'} dot>{((result.urgencyLevel || 'low').charAt(0).toUpperCase() + (result.urgencyLevel || 'low').slice(1))} priority</Badge></div>
           <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-6 mt-6"><div className="aspect-video lg:aspect-square rounded-xl overflow-hidden bg-ink-900 flex items-center justify-center">{previewUrl ? <img src={previewUrl} alt="Analyzed medical scan" className="w-full h-full object-contain" /> : <FileImage size={42} className="text-ink-500" />}</div><div><p className="text-[11px] font-bold uppercase tracking-widest text-ink-400 mb-2">Summary</p><p className="text-[14px] text-ink-600 leading-relaxed">{result.summary}</p><div className="mt-5 p-3 rounded-xl bg-teal-50 border border-teal-100 flex items-start gap-2.5"><ShieldCheck size={16} className="text-teal-600 mt-0.5 flex-shrink-0" /><p className="text-[12px] text-teal-800 leading-relaxed">No high-priority finding was detected in this preliminary review. This does not rule out a condition.</p></div></div></div>
         </Card>
 
-        <Card variant="default"><div className="flex items-center gap-2 mb-4"><Scan size={17} className="text-teal-600" /><h2 className="text-[16px] font-bold text-ink-900">Observed areas</h2></div><div className="divide-y divide-surface-100">{result.findings.map((item) => <div key={item.label} className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6"><p className="text-[13px] font-bold text-ink-900 sm:w-40 flex-shrink-0">{item.label}</p><p className="text-[13px] text-ink-600 flex-1">{item.finding}</p><Badge variant="info" size="sm">{Math.round(item.confidence * 100)}% confidence</Badge></div>)}</div></Card>
+        <Card variant="default"><div className="flex items-center gap-2 mb-4"><Scan size={17} className="text-teal-600" /><h2 className="text-[16px] font-bold text-ink-900">Observed areas</h2></div><div className="divide-y divide-surface-100">{(result.findings || []).map((item) => <div key={item.label} className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6"><p className="text-[13px] font-bold text-ink-900 sm:w-40 flex-shrink-0">{item.label}</p><p className="text-[13px] text-ink-600 flex-1">{item.finding}</p><Badge variant="info" size="sm">{Math.round(item.confidence * 100)}% confidence</Badge></div>)}</div></Card>
 
         <Card variant="default" className="border-l-4 border-warning-500"><div className="flex items-center gap-2 mb-4"><AlertTriangle size={17} className="text-warning-600" /><h2 className="text-[15px] font-bold text-ink-900">Recommended follow-up</h2></div><p className="text-[13px] text-ink-600 leading-relaxed">{result.nextStep}</p></Card>
         <Card variant="ghost" className="flex items-start gap-3"><ShieldCheck size={17} className="text-brand-500 mt-0.5 flex-shrink-0" /><p className="text-[12px] text-ink-500 leading-relaxed">{result.disclaimer}</p></Card>
         <div className="flex flex-col sm:flex-row justify-between gap-3"><Button type="button" variant="outline" size="sm" onClick={clearFile} leftIcon={<Upload size={15} />}>Analyze another image</Button><p className="text-[11px] text-ink-400 self-center">Keep the original scan available for specialist review.</p></div>
       </div>}
-    </motion.div>
+    </div>
   )
 }

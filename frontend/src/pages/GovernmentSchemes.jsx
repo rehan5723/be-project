@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
 import {
   ArrowUpRight,
   Building2,
@@ -83,7 +82,7 @@ export default function GovernmentSchemes() {
   }
 
   return (
-    <motion.div className="p-6 lg:p-8 max-w-6xl mx-auto" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
+    <div className="p-6 lg:p-8 max-w-6xl mx-auto">
       <div className="mb-8 flex items-start gap-3"><div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center flex-shrink-0"><Building2 size={21} className="text-amber-600" /></div><div><h1 className="text-[26px] font-extrabold text-ink-900 leading-tight">Government Healthcare Schemes</h1><p className="text-[14px] text-ink-500 mt-1 max-w-2xl">Explore central and state healthcare support programs using a few details about your situation.</p></div></div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-6 items-start">
@@ -92,6 +91,6 @@ export default function GovernmentSchemes() {
         <div><Card variant="bordered" className="mb-5"><div className="flex flex-col md:flex-row md:items-center gap-3"><div className="relative flex-1"><Search size={16} className="absolute left-3 top-3 text-ink-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search schemes, departments, or benefits" className="w-full h-10 pl-9 pr-3 rounded-xl border border-surface-200 text-[13px] text-ink-900 placeholder:text-ink-300 focus:outline-none focus:border-brand-500" /></div><select value={category} onChange={(event) => setCategory(event.target.value)} className="h-10 px-3 rounded-xl border border-surface-200 bg-white text-[13px] text-ink-700 focus:outline-none focus:border-brand-500">{CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div></Card><div className="flex items-center justify-between mb-4"><div><h2 className="text-[16px] font-bold text-ink-900">Potentially relevant schemes</h2><p className="text-[12px] text-ink-500 mt-1">{visibleSchemes.length} of {schemes.length} schemes shown for {form.state || 'all India'}</p></div><Badge variant="moderate" dot>Verify eligibility</Badge></div><div className="flex flex-col gap-4">{visibleSchemes.map((scheme) => <SchemeCard key={scheme.id} scheme={scheme} expanded={expandedId === scheme.id} onToggle={() => setExpandedId((current) => current === scheme.id ? null : scheme.id)} />)}{!visibleSchemes.length && <Card variant="ghost" className="text-center py-12"><Building2 size={28} className="mx-auto text-ink-300" /><h2 className="text-[15px] font-bold text-ink-900 mt-4">No matching schemes</h2><p className="text-[13px] text-ink-500 mt-1">Try another category or clear your search.</p></Card>}</div></div>
       </div>
       <Card variant="ghost" className="mt-6 flex items-start gap-3"><ShieldCheck size={17} className="text-brand-500 mt-0.5 flex-shrink-0" /><p className="text-[12px] text-ink-500 leading-relaxed">Scheme information is provided for navigation and awareness. Eligibility, benefits, documents, and application processes can change. Use the official website or a government help desk for confirmation.</p></Card>
-    </motion.div>
+    </div>
   )
 }

@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { motion, AnimatePresence } from 'framer-motion'
 import { X } from 'lucide-react'
 
 /**
@@ -51,38 +50,28 @@ export default function Modal({
     }
   }, [open, onClose])
 
-  return createPortal(
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-        >
-          {/* Overlay */}
-          <motion.div
-            className="absolute inset-0 bg-ink-900/40 backdrop-blur-sm"
-            onClick={closeOnOverlay ? onClose : undefined}
-            aria-hidden="true"
-          />
+  if (!open) return null
 
-          {/* Panel */}
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={title ? 'modal-title' : undefined}
-            className={[
-              'relative w-full bg-white rounded-3xl shadow-modal overflow-hidden flex flex-col',
-              sizes[size],
-              className,
-            ].join(' ')}
-            initial={{ opacity: 0, scale: 0.95, y: 16 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 16 }}
-            transition={{ duration: 0.25, ease: [0.34, 1.56, 0.64, 1] }}
-          >
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      {/* Overlay */}
+      <div
+        className="absolute inset-0 bg-ink-900/40"
+        onClick={closeOnOverlay ? onClose : undefined}
+        aria-hidden="true"
+      />
+
+      {/* Panel */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? 'modal-title' : undefined}
+        className={[
+          'relative w-full bg-white rounded-2xl shadow-modal overflow-hidden flex flex-col',
+          sizes[size],
+          className,
+        ].join(' ')}
+      >
             {/* Header */}
             {(title || showCloseButton) && (
               <div className="flex items-start justify-between px-6 pt-6 pb-4 border-b border-surface-200">
@@ -124,10 +113,8 @@ export default function Modal({
                 {footer}
               </div>
             )}
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>,
+      </div>
+    </div>,
     document.body
   )
 }

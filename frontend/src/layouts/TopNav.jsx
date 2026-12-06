@@ -63,7 +63,7 @@ export default function TopNav({ onMenuToggle, pageTitle }) {
           aria-label="Go to profile"
         >
           {/* Avatar initials */}
-          <div className="w-8 h-8 rounded-full bg-brand-gradient flex items-center justify-center shadow-sm flex-shrink-0">
+          <div className="w-8 h-8 rounded-full bg-brand-500 flex items-center justify-center flex-shrink-0">
             <span className="text-white text-[11px] font-bold">{initials}</span>
           </div>
           <div className="hidden sm:block text-left">

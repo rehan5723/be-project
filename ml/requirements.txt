@@ -1,0 +1,33 @@
+# SwasthaSetu ML Microservice — Python Dependencies
+# Install with:  pip install -r requirements.txt
+# For CPU-only PyTorch (no GPU needed):
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+
+# ── Web framework ──────────────────────────────────────────────────────────
+flask==3.0.3
+flask-cors==4.0.1
+
+# ── Numerical / ML ──────────────────────────────────────────────────────────
+numpy==1.26.4
+scikit-learn==1.4.2
+joblib==1.4.2              # model serialization for sklearn
+matplotlib==3.8.4
+
+# ── Deep learning (CPU) ─────────────────────────────────────────────────────
+# Installed separately — see install instructions above
+torch==2.3.1
+torchvision==0.18.1
+
+# ── Image processing ────────────────────────────────────────────────────────
+Pillow==10.3.0
+
+# ── PDF / OCR text extraction ───────────────────────────────────────────────
+PyMuPDF==1.24.3            # fitz — fast PDF text extraction
+pytesseract==0.3.13        # OCR extraction for scanned documents
+
+# ── Utilities ───────────────────────────────────────────────────────────────
+python-dotenv==1.0.1
+
+# ── Dev / testing ───────────────────────────────────────────────────────────
+pytest==8.2.2
+requests==2.32.3           # for integration tests

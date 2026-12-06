@@ -1,5 +1,4 @@
 import React from 'react'
-import { motion } from 'framer-motion'
 import {
   FileText, Scan, Stethoscope, Building2,
   ArrowRight, Activity, TrendingUp, Shield
@@ -53,22 +52,9 @@ const recentActivity = [
   { id: 'derm_001',label: 'Skin Concern Analysis', date: 'Jan 17, 2024', urgency: 'moderate', type: 'Dermatology' },
 ]
 
-const journeySteps = [
-  { num: '01', label: 'Share',      desc: 'Upload report or describe concern' },
-  { num: '02', label: 'Analyze',    desc: 'AI-assisted analysis begins' },
-  { num: '03', label: 'Understand', desc: 'Clear, plain-language findings' },
-  { num: '04', label: 'Act',        desc: 'Guided next steps' },
-  { num: '05', label: 'Get Support',desc: 'Discover healthcare schemes' },
-]
-
 export default function Dashboard() {
   return (
-    <motion.div
-      className="p-6 lg:p-8 max-w-6xl mx-auto"
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-    >
+    <div className="p-6 lg:p-8 max-w-6xl mx-auto">
       {/* ── Header ──────────────────────────────────── */}
       <div className="mb-8">
         <h1 className="text-[26px] font-extrabold text-ink-900 leading-tight">
@@ -96,29 +82,6 @@ export default function Dashboard() {
           </Link>
         ))}
       </div>
-
-      {/* ── Journey Steps ────────────────────────────── */}
-      <Card variant="ghost" className="mb-8 overflow-x-auto">
-        <p className="text-[11px] font-bold uppercase tracking-widest text-ink-400 mb-4">
-          Your Swasthya Setu Journey
-        </p>
-        <div className="flex items-start gap-0 min-w-[600px]">
-          {journeySteps.map((step, i) => (
-            <React.Fragment key={step.num}>
-              <div className="flex flex-col items-center text-center flex-1">
-                <div className="w-9 h-9 rounded-full bg-brand-gradient flex items-center justify-center text-white text-[12px] font-bold shadow-brand mb-2">
-                  {step.num}
-                </div>
-                <p className="text-[13px] font-bold text-ink-900">{step.label}</p>
-                <p className="text-[11px] text-ink-400 mt-0.5 max-w-[100px] leading-snug">{step.desc}</p>
-              </div>
-              {i < journeySteps.length - 1 && (
-                <div className="flex-shrink-0 mt-4.5 h-px flex-1 max-w-[40px] bg-surface-200 self-start mt-[18px]" />
-              )}
-            </React.Fragment>
-          ))}
-        </div>
-      </Card>
 
       {/* ── Two-column: Recent + Attention ──────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
@@ -193,7 +156,7 @@ export default function Dashboard() {
       {/* ── Recommended Next Step ────────────────────── */}
       <Card variant="default" className="border-l-4 border-brand-500">
         <div className="flex items-start gap-4">
-          <div className="w-10 h-10 rounded-xl bg-brand-gradient flex items-center justify-center flex-shrink-0 shadow-brand">
+          <div className="w-10 h-10 rounded-xl bg-brand-500 flex items-center justify-center flex-shrink-0">
             <TrendingUp size={18} className="text-white" />
           </div>
           <div className="flex-1">
@@ -221,6 +184,6 @@ export default function Dashboard() {
         AI-assisted information is for informational purposes only and does not constitute a medical diagnosis or medical advice.
         Consult a qualified healthcare professional for medical concerns.
       </p>
-    </motion.div>
+    </div>
   )
 }

@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -130,12 +129,7 @@ export default function MedicalReports() {
   }
 
   return (
-    <motion.div
-      className="p-6 lg:p-8 max-w-6xl mx-auto"
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-    >
+    <div className="p-6 lg:p-8 max-w-6xl mx-auto">
       <div className="mb-8">
         <div className="flex items-start gap-3">
           <div className="w-11 h-11 rounded-xl bg-brand-50 border border-brand-100 flex items-center justify-center flex-shrink-0">
@@ -254,13 +248,13 @@ export default function MedicalReports() {
                 <h2 className="text-[18px] font-bold text-ink-900 mt-1">{result.fileName}</h2>
                 <p className="text-[12px] text-ink-500 mt-1">Analyzed {formatDate(result.analyzedAt)}</p>
               </div>
-              <Badge variant={result.urgencyLevel} dot>{result.urgencyLevel.charAt(0).toUpperCase() + result.urgencyLevel.slice(1)} attention</Badge>
+              <Badge variant={result.urgencyLevel || 'moderate'} dot>{((result.urgencyLevel || 'moderate').charAt(0).toUpperCase() + (result.urgencyLevel || 'moderate').slice(1))} attention</Badge>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">
-              <SummaryMetric value={result.summary.total} label="Parameters found" tone="neutral" />
-              <SummaryMetric value={result.summary.normal} label="Within range" tone="success" />
-              <SummaryMetric value={result.summary.attention} label="To monitor" tone="warning" />
-              <SummaryMetric value={result.summary.highPriority} label="Needs attention" tone="danger" />
+              <SummaryMetric value={result.summary?.total ?? 0} label="Parameters found" tone="neutral" />
+              <SummaryMetric value={result.summary?.normal ?? 0} label="Within range" tone="success" />
+              <SummaryMetric value={result.summary?.attention ?? 0} label="To monitor" tone="warning" />
+              <SummaryMetric value={result.summary?.highPriority ?? 0} label="Needs attention" tone="danger" />
             </div>
           </Card>
 
@@ -285,7 +279,7 @@ export default function MedicalReports() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-100">
-                  {result.parameters.map((parameter) => (
+                  {(result.parameters || []).map((parameter) => (
                     <tr key={parameter.name} className="text-[13px] text-ink-700">
                       <td className="px-6 py-3.5 font-semibold text-ink-900">{parameter.name}</td>
                       <td className="px-4 py-3.5">{formatValue(parameter.value)} <span className="text-ink-400">{parameter.unit}</span></td>
@@ -304,8 +298,8 @@ export default function MedicalReports() {
                 <Info size={17} className="text-brand-500" />
                 <h2 className="text-[15px] font-bold text-ink-900">In simple language</h2>
               </div>
-              <p className="text-[13px] text-ink-600 leading-relaxed">{result.explanation.simple}</p>
-              {showDetails && <p className="text-[13px] text-ink-600 leading-relaxed mt-4 pt-4 border-t border-surface-200">{result.explanation.detailed}</p>}
+              <p className="text-[13px] text-ink-600 leading-relaxed">{result.explanation?.simple || (typeof result.explanation === 'string' ? result.explanation : 'The uploaded report was analyzed.')}</p>
+              {showDetails && result.explanation?.detailed && <p className="text-[13px] text-ink-600 leading-relaxed mt-4 pt-4 border-t border-surface-200">{result.explanation.detailed}</p>}
             </Card>
             <Card variant="default" className="border-l-4 border-warning-500">
               <div className="flex items-center gap-2 mb-4">
@@ -327,6 +321,6 @@ export default function MedicalReports() {
           </div>
         </div>
       )}
-    </motion.div>
+    </div>
   )
 }

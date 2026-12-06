@@ -1,0 +1,40 @@
+{
+  "model_type": "VotingClassifier(RF+GB) + CalibratedClassifierCV",
+  "n_features": 25,
+  "feature_names": [
+    "hemoglobin",
+    "rbc",
+    "wbc",
+    "platelets",
+    "glucose",
+    "creatinine",
+    "urea",
+    "sodium",
+    "potassium",
+    "cholesterol",
+    "triglycerides",
+    "hba1c",
+    "mcv",
+    "mchc",
+    "mch",
+    "neutrophils",
+    "lymphocytes",
+    "monocytes",
+    "eosinophils",
+    "basophils",
+    "alt",
+    "ast",
+    "bilirubin",
+    "uric_acid",
+    "tsh"
+  ],
+  "n_training": 6400,
+  "cv_roc_auc": 0.9977602640787759,
+  "test_accuracy": 0.98125,
+  "test_roc_auc": 0.9983846028645834,
+  "classes": [
+    "normal",
+    "abnormal"
+  ],
+  "random_state": 42
+}

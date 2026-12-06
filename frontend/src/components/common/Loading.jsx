@@ -1,5 +1,4 @@
 import React from 'react'
-import { motion } from 'framer-motion'
 import { Loader2 } from 'lucide-react'
 
 /* ── Spinner ─────────────────────────────────────────── */
@@ -23,11 +22,11 @@ export function PageLoader({ text = 'Loading…' }) {
   )
 }
 
-/* ── SkeletonBlock — animated shimmer placeholder ────── */
+/* ── SkeletonBlock — placeholder block ────── */
 export function SkeletonBlock({ className = '' }) {
   return (
     <div
-      className={`bg-gradient-to-r from-surface-100 via-surface-200 to-surface-100 bg-[length:400%_100%] animate-pulse rounded-lg ${className}`}
+      className={`bg-surface-200 animate-pulse rounded-lg ${className}`}
     />
   )
 }
@@ -54,12 +53,9 @@ export function ProcessingSteps({ steps, currentStep }) {
         const pending = i > currentStep
 
         return (
-          <motion.div
+          <div
             key={step}
             className="flex items-center gap-3"
-            initial={{ opacity: 0, x: -8 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: i * 0.12 }}
           >
             <span
               className={[
@@ -81,7 +77,7 @@ export function ProcessingSteps({ steps, currentStep }) {
             >
               {step}
             </span>
-          </motion.div>
+          </div>
         )
       })}
     </div>
