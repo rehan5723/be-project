@@ -1,9 +1,11 @@
 import React from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import {
   LayoutDashboard,
   FileText,
   Scan,
+  Brain,
   Stethoscope,
   Building2,
   History,
@@ -16,32 +18,34 @@ import {
 
 const navItems = [
   {
-    group: 'Main',
+    groupKey: 'nav.groups.main',
     items: [
-      { to: '/dashboard',         icon: LayoutDashboard, label: 'Dashboard' },
+      { to: '/dashboard',          icon: LayoutDashboard, labelKey: 'nav.dashboard' },
     ],
   },
   {
-    group: 'Analysis',
+    groupKey: 'nav.groups.analysis',
     items: [
-      { to: '/medical-reports',   icon: FileText,         label: 'Medical Reports' },
-      { to: '/imaging',           icon: Scan,             label: 'X-Ray / MRI' },
-      { to: '/dermatology',       icon: Stethoscope,      label: 'Skin Concern' },
-      { to: '/government-schemes',icon: Building2,        label: 'Govt Schemes' },
+      { to: '/medical-reports',    icon: FileText,        labelKey: 'nav.medicalReports' },
+      { to: '/imaging',            icon: Scan,            labelKey: 'nav.imaging' },
+      { to: '/brain-mri',          icon: Brain,           labelKey: 'nav.brainMRI' },
+      { to: '/dermatology',        icon: Stethoscope,     labelKey: 'nav.dermatology' },
+      { to: '/government-schemes', icon: Building2,       labelKey: 'nav.govtSchemes' },
     ],
   },
   {
-    group: 'Account',
+    groupKey: 'nav.groups.account',
     items: [
-      { to: '/history',           icon: History,          label: 'History' },
-      { to: '/profile',           icon: User,             label: 'Profile' },
-      { to: '/settings',          icon: Settings,         label: 'Settings' },
+      { to: '/history',            icon: History,         labelKey: 'nav.history' },
+      { to: '/profile',            icon: User,            labelKey: 'nav.profile' },
+      { to: '/settings',           icon: Settings,        labelKey: 'nav.settings' },
     ],
   },
 ]
 
-export default function Sidebar({ collapsed, onToggle }) {
+export default function Sidebar({ collapsed, onToggle, onNavigate }) {
   const location = useLocation()
+  const { t } = useTranslation()
 
   return (
     <aside
@@ -56,10 +60,10 @@ export default function Sidebar({ collapsed, onToggle }) {
         {!collapsed && (
           <div className="overflow-hidden whitespace-nowrap">
             <span className="text-[15px] font-bold text-brand-600 tracking-tight">
-              Swasthya Setu
+              {t('common.appName')}
             </span>
             <p className="text-[10px] font-medium text-ink-400 uppercase tracking-wider mt-[-1px]">
-              AI Healthcare
+              {t('common.tagline')}
             </p>
           </div>
         )}
@@ -68,19 +72,21 @@ export default function Sidebar({ collapsed, onToggle }) {
       {/* Nav groups */}
       <nav className="flex-1 overflow-y-auto py-4 scrollbar-thin">
         {navItems.map((group) => (
-          <div key={group.group} className="mb-4">
+          <div key={group.groupKey} className="mb-4">
             {!collapsed && (
               <p className="px-4 mb-1 text-[10px] font-bold uppercase tracking-widest text-ink-300">
-                {group.group}
+                {t(group.groupKey)}
               </p>
             )}
 
-            {group.items.map(({ to, icon: Icon, label }) => {
+            {group.items.map(({ to, icon: Icon, labelKey }) => {
               const active = location.pathname === to
+              const label = t(labelKey)
               return (
                 <NavLink
                   key={to}
                   to={to}
+                  onClick={onNavigate}
                   title={collapsed ? label : undefined}
                   className={[
                     'flex items-center gap-3 mx-2 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all duration-150 overflow-hidden',
@@ -114,7 +120,7 @@ export default function Sidebar({ collapsed, onToggle }) {
       <button
         onClick={onToggle}
         className="flex items-center justify-center h-12 border-t border-surface-200 text-ink-400 hover:text-ink-700 hover:bg-surface-50 transition-colors focus:outline-none"
-        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        aria-label={collapsed ? t('common.expand') : t('common.collapse')}
       >
         {collapsed
           ? <ChevronRight size={18} />

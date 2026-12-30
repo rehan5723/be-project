@@ -17,7 +17,8 @@ from typing import Optional
 from flask import Blueprint
 from config import Config
 from models.registry import get_dermatology_model
-from utils.preprocessing import decode_image, image_to_tensor, confidence_to_urgency
+from service_errors import ServiceRequestError
+from utils.preprocessing import decode_image, image_to_tensor
 
 logger = logging.getLogger(__name__)
 dermatology_bp = Blueprint("dermatology", __name__)
@@ -28,58 +29,6 @@ DISCLAIMER = (
     "This is not a medical diagnosis — always consult a qualified healthcare professional."
 )
 
-# Rich descriptions for each ISIC class
-_CONDITION_INFO = {
-    "Melanoma": {
-        "description": "A serious form of skin cancer that develops in melanocyte cells. Early detection is critical.",
-        "urgency": "high",
-        "precautions": ["Avoid sun exposure", "Use SPF 50+ sunscreen", "Do not pick or irritate the lesion"],
-        "avoid": ["Self-medication", "Sun tanning", "Delaying medical consultation"],
-        "whenToSeek": "Seek immediate medical attention — melanoma requires urgent professional evaluation.",
-    },
-    "Melanocytic Nevus": {
-        "description": "A common benign mole (nevus). Most are harmless, but monitor for ABCDE changes.",
-        "urgency": "low",
-        "precautions": ["Monitor for size, colour, or shape changes", "Apply sunscreen regularly"],
-        "avoid": ["Picking or scratching", "Excessive UV exposure"],
-        "whenToSeek": "See a doctor if the mole changes shape, bleeds, or becomes asymmetric.",
-    },
-    "Basal Cell Carcinoma": {
-        "description": "The most common skin cancer; grows slowly and rarely spreads. Highly treatable when caught early.",
-        "urgency": "moderate",
-        "precautions": ["Protect skin from UV", "Annual skin checks", "Avoid tanning beds"],
-        "avoid": ["Ignoring slow-growing lesions", "Prolonged unprotected sun exposure"],
-        "whenToSeek": "Consult a dermatologist within 1–2 weeks for evaluation and biopsy.",
-    },
-    "Actinic Keratosis": {
-        "description": "A pre-cancerous rough, scaly patch caused by years of sun exposure. Treatment can prevent progression.",
-        "urgency": "moderate",
-        "precautions": ["Daily sunscreen use", "Protective clothing", "Regular dermatology follow-ups"],
-        "avoid": ["Sun exposure without protection", "Scratching the area"],
-        "whenToSeek": "Schedule a dermatology appointment within a few weeks.",
-    },
-    "Benign Keratosis": {
-        "description": "A non-cancerous skin growth including seborrhoeic keratoses, solar lentigines, and lichen-planus-like keratoses.",
-        "urgency": "low",
-        "precautions": ["Keep the area moisturised", "Monitor for changes"],
-        "avoid": ["Picking or peeling the growth"],
-        "whenToSeek": "See a doctor if the lesion changes or becomes painful.",
-    },
-    "Dermatofibroma": {
-        "description": "A common benign fibrous nodule, typically on the legs. Usually harmless and requires no treatment.",
-        "urgency": "low",
-        "precautions": ["Avoid trauma to the area", "Routine monitoring"],
-        "avoid": ["Squeezing or cutting"],
-        "whenToSeek": "Seek care if the nodule grows rapidly or changes colour.",
-    },
-    "Vascular Lesion": {
-        "description": "Includes haemangiomas, spider angiomas, and pyogenic granulomas. Most are benign.",
-        "urgency": "low",
-        "precautions": ["Avoid trauma", "Protect from sun"],
-        "avoid": ["Picking or compressing the lesion"],
-        "whenToSeek": "Consult a doctor if the lesion bleeds, grows, or appears on the face/neck.",
-    },
-}
 
 
 # ── Core logic ────────────────────────────────────────────────────────────────
@@ -94,24 +43,29 @@ def run_dermatology_analysis(data: dict) -> Optional[dict]:
     method   = data.get("method", "image")
     symptoms = data.get("symptoms", "")
 
+    if method not in ("image", "symptoms"):
+        raise ServiceRequestError(400, "ANALYSIS_METHOD_INVALID", "Choose image analysis or symptom analysis.")
+
     if method == "symptoms":
         # Text-based analysis doesn't need the vision model
         return _symptom_analysis(symptoms)
 
     # ── Vision path ───────────────────────────────────────────────────────────
-    model = get_dermatology_model(_cfg)
-
-    if model is None:
-        logger.info("[dermatology] Model not ready — signalling Groq fallback")
-        return None
-
     file_payload = data.get("file")
+    if not isinstance(file_payload, dict):
+        raise ServiceRequestError(400, "UPLOAD_REQUIRED", "A skin image is required for image analysis.")
+
     pil_img, _   = decode_image(file_payload, target_size=(_cfg.IMAGE_SIZE, _cfg.IMAGE_SIZE))
     if pil_img is None:
-        return None
+        raise ServiceRequestError(400, "UPLOAD_INVALID", "The uploaded image is damaged or unreadable.")
 
     tensor = image_to_tensor(pil_img, target_size=_cfg.IMAGE_SIZE)
     if tensor is None:
+        raise ServiceRequestError(503, "IMAGE_ANALYSIS_UNAVAILABLE", "The image analysis model is unavailable.")
+
+    model = get_dermatology_model(_cfg)
+    if model is None:
+        logger.info("[dermatology] Model not ready — signalling Groq fallback")
         return None
 
     try:
@@ -125,37 +79,31 @@ def run_dermatology_analysis(data: dict) -> Optional[dict]:
         # Top-3 conditions by probability
         indexed = sorted(enumerate(proba), key=lambda x: x[1], reverse=True)[:3]
         conditions = []
-        for idx, prob in indexed:
+        for idx, _prob in indexed:
             label = _cfg.DERM_LABELS[idx]
-            info  = _CONDITION_INFO.get(label, {})
             conditions.append({
                 "name":             label,
-                "confidence":       round(prob, 3),
+                "confidence":       None,
                 "matchingSymptoms": [],
-                "description":      info.get("description", ""),
+                "description":      "Possible image model classification only; this is not a confirmed diagnosis.",
             })
-
-        top_label = _cfg.DERM_LABELS[indexed[0][0]]
-        top_conf  = indexed[0][1]
-        top_info  = _CONDITION_INFO.get(top_label, {})
-        urgency   = confidence_to_urgency(top_conf, top_label)
 
         return {
             "type":               "dermatology",
             "method":             method,
             "provider":           "ml-service",
-            "urgencyLevel":       urgency,
+            "urgencyLevel":       "unknown",
             "possibleConditions": conditions,
-            "generalPrecautions": top_info.get("precautions", []),
-            "thingsToAvoid":      top_info.get("avoid", []),
-            "whenToSeek":         top_info.get("whenToSeek", "Consult a dermatologist."),
-            "nextStep":           f"Consult a dermatologist about the detected {top_label}.",
-            "mlConfidence":       round(top_conf, 3),
+            "generalPrecautions": [],
+            "thingsToAvoid":      [],
+            "whenToSeek":         "Consult a qualified dermatologist for interpretation of this image classification.",
+            "nextStep":           "Discuss these possible model classifications with a qualified dermatologist; they are not diagnoses.",
+            "mlConfidence":       None,
             "disclaimer":         DISCLAIMER,
         }
 
-    except Exception as exc:
-        logger.exception("[dermatology] Inference failed: %s", exc)
+    except Exception:
+        logger.error("[dermatology] Inference failed.")
         return None
 
 
@@ -177,7 +125,7 @@ def _symptom_analysis(symptoms: str) -> dict:
     Always returns a result (does not need the vision model).
     """
     text = symptoms.lower() if symptoms else ""
-    scored: list[tuple[str, float]] = []
+    scored: list[tuple[str, float, list[str]]] = []
 
     for condition, keywords in _SYMPTOM_KEYWORDS.items():
         matches = [kw for kw in keywords if kw in text]
@@ -194,37 +142,33 @@ def _symptom_analysis(symptoms: str) -> dict:
             "provider":           "ml-service",
             "urgencyLevel":       "unknown",
             "possibleConditions": [],
-            "generalPrecautions": ["Avoid irritating the affected area", "Keep the area clean and dry"],
-            "thingsToAvoid":      ["Self-diagnosing without professional evaluation"],
-            "whenToSeek":         "See a dermatologist if symptoms persist or worsen.",
-            "nextStep":           "Describe your symptoms in more detail or upload a photo for image analysis.",
+            "generalPrecautions": [],
+            "thingsToAvoid":      [],
+            "whenToSeek":         "Consult a qualified dermatologist for interpretation of your symptoms.",
+            "nextStep":           "Describe your symptoms in more detail or discuss them with a qualified dermatologist.",
             "disclaimer":         DISCLAIMER,
         }
 
     conditions = [
         {
             "name":             cond,
-            "confidence":       round(conf, 3),
+            "confidence":       None,
             "matchingSymptoms": [m.capitalize() for m in matches],
-            "description":      _CONDITION_INFO.get(cond, {}).get("description", ""),
+            "description":      "Possible symptom-based match only; this is not a confirmed diagnosis.",
         }
         for cond, conf, matches in scored[:3]
     ]
 
     top_name = scored[0][0]
-    top_conf = scored[0][1]
-    info     = _CONDITION_INFO.get(top_name, {})
-    urgency  = "high" if top_name == "Melanoma" and top_conf > 0.5 else "moderate" if top_conf > 0.55 else "low"
-
     return {
         "type":               "dermatology",
         "method":             "symptoms",
         "provider":           "ml-service",
-        "urgencyLevel":       urgency,
+        "urgencyLevel":       "unknown",
         "possibleConditions": conditions,
-        "generalPrecautions": info.get("precautions", ["Keep the area clean", "Avoid irritants"]),
-        "thingsToAvoid":      info.get("avoid", ["Scratching or picking"]),
-        "whenToSeek":         info.get("whenToSeek", "See a dermatologist for a proper evaluation."),
-        "nextStep":           f"Consult a dermatologist about possible {top_name}.",
+        "generalPrecautions": [],
+        "thingsToAvoid":      [],
+        "whenToSeek":         "Consult a qualified dermatologist for interpretation of your symptoms.",
+        "nextStep":           f"Discuss these possible symptom matches, including {top_name}, with a qualified dermatologist.",
         "disclaimer":         DISCLAIMER,
     }

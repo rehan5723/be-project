@@ -1,102 +1,107 @@
-import React, { createContext, useContext, useCallback, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CheckCircle2, XCircle, AlertTriangle, Info, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { AlertTriangle, CheckCircle2, Info, Loader2, X, XCircle } from 'lucide-react'
 
-/* ── Context ─────────────────────────────────────────── */
 const ToastContext = createContext(null)
+let nextId = 0
 
-let toastId = 0
-
-const iconMap = {
-  success: <CheckCircle2 size={18} />,
-  error:   <XCircle size={18} />,
-  warning: <AlertTriangle size={18} />,
-  info:    <Info size={18} />,
+const variants = {
+  success: { icon: CheckCircle2, color: 'bg-success-50 text-success-700' },
+  error: { icon: XCircle, color: 'bg-danger-50 text-danger-700' },
+  warning: { icon: AlertTriangle, color: 'bg-warning-50 text-warning-700' },
+  info: { icon: Info, color: 'bg-brand-50 text-brand-600' },
+  loading: { icon: Loader2, color: 'bg-brand-50 text-brand-600' },
 }
 
-const styleMap = {
-  success: 'bg-white border-l-4 border-success-500 text-ink-900',
-  error:   'bg-white border-l-4 border-danger-500 text-ink-900',
-  warning: 'bg-white border-l-4 border-warning-500 text-ink-900',
-  info:    'bg-white border-l-4 border-brand-500 text-ink-900',
-}
+function ToastItem({ id, type, title, message, duration, leaving, dismiss, remove }) {
+  const { t } = useTranslation()
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const { icon: Icon, color } = variants[type] || variants.info
 
-const iconColor = {
-  success: 'text-success-500',
-  error:   'text-danger-500',
-  warning: 'text-warning-500',
-  info:    'text-brand-500',
-}
+  useEffect(() => {
+    if (leaving) {
+      const timer = setTimeout(() => remove(id), 180)
+      return () => clearTimeout(timer)
+    }
+    if (duration > 0 && !hovered && !focused) {
+      const timer = setTimeout(() => dismiss(id), duration)
+      return () => clearTimeout(timer)
+    }
+  }, [id, duration, leaving, hovered, focused, dismiss, remove])
 
-/* ── Single toast item ───────────────────────────────── */
-function ToastItem({ id, type = 'info', title, message, onDismiss }) {
   return (
     <div
-      className={[
-        'flex items-start gap-3 w-80 max-w-full px-4 py-3.5 rounded-xl shadow-card-hover',
-        styleMap[type],
-      ].join(' ')}
-      role="alert"
+      onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      onKeyDown={event => { if (event.key === 'Escape') dismiss(id) }}
+      className={`notification ${leaving ? 'notification-exit' : ''} pointer-events-auto flex items-start gap-3 rounded-xl border border-surface-200 bg-white p-3 shadow-card-hover`}
     >
-      <span className={`mt-0.5 flex-shrink-0 ${iconColor[type]}`}>
-        {iconMap[type]}
+      <span className={`shrink-0 rounded-lg p-2 ${color}`} aria-hidden="true">
+        <Icon size={18} className={type === 'loading' ? 'motion-safe:animate-spin' : ''} />
       </span>
-      <div className="flex-1 min-w-0">
-        {title && <p className="text-[13px] font-semibold leading-snug">{title}</p>}
-        {message && (
-          <p className={`text-[12px] text-ink-500 ${title ? 'mt-0.5' : ''}`}>{message}</p>
-        )}
+      <div className="min-w-0 flex-1 self-center break-words" role={type === 'error' ? 'alert' : 'status'} aria-atomic="true">
+        {title && <p className="text-sm font-semibold leading-5 text-ink-900">{title}</p>}
+        {message && <p className="mt-0.5 text-[13px] leading-5 text-ink-500">{message}</p>}
       </div>
-      <button
-        onClick={() => onDismiss(id)}
-        className="flex-shrink-0 text-ink-300 hover:text-ink-700 transition-colors focus:outline-none"
-        aria-label="Dismiss notification"
-      >
-        <X size={14} />
+      <button type="button" onClick={() => dismiss(id)} aria-label={t('common.dismiss')}
+        className="shrink-0 rounded-lg p-2 text-ink-500 hover:bg-surface-100 focus-visible:ring-2 focus-visible:ring-brand-500">
+        <X size={16} />
       </button>
     </div>
   )
 }
 
-/* ── Provider ────────────────────────────────────────── */
 export function ToastProvider({ children }) {
+  const { t } = useTranslation()
   const [toasts, setToasts] = useState([])
-
-  const dismiss = useCallback((id) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id))
+  const remove = useCallback(id => setToasts(items => items.filter(item => item.id !== id)), [])
+  const dismiss = useCallback(id => {
+    setToasts(items => items.map(item => item.id === id ? { ...item, leaving: true } : item))
   }, [])
 
-  const toast = useCallback(({ type = 'info', title, message, duration = 4000 }) => {
-    const id = ++toastId
-    setToasts((prev) => [...prev, { id, type, title, message }])
-    if (duration > 0) {
-      setTimeout(() => dismiss(id), duration)
-    }
+  const toast = useCallback(({ type = 'info', title, message, duration }) => {
+    const id = ++nextId
+    const timeout = duration ?? (type === 'loading' ? 0 : type === 'error' ? 8000 : 5000)
+    setToasts(items => {
+      const others = items.filter(item => type === 'loading' || item.type !== type ||
+        item.title !== title || item.message !== message)
+      return [...others, { id, type, title, message, duration: timeout }]
+    })
     return id
-  }, [dismiss])
+  }, [])
 
   return (
     <ToastContext.Provider value={{ toast, dismiss }}>
       {children}
       {createPortal(
-        <div
-          className="fixed bottom-5 right-5 z-[60] flex flex-col gap-2.5 items-end"
-          aria-live="polite"
-          aria-label="Notifications"
-        >
-          {toasts.map((t) => (
-            <ToastItem key={t.id} {...t} onDismiss={dismiss} />
-          ))}
-        </div>,
-        document.body
+        <section aria-label={t('common.notifications')}
+          className="pointer-events-none fixed inset-x-3 top-3 z-[80] flex max-h-[85dvh] flex-col gap-2 overflow-y-auto p-1 sm:left-auto sm:right-4 sm:top-4 sm:w-96">
+          {toasts.map(item => <ToastItem key={item.id} {...item} dismiss={dismiss} remove={remove} />)}
+        </section>, document.body
       )}
     </ToastContext.Provider>
   )
 }
 
-/* ── Hook ────────────────────────────────────────────── */
 export function useToast() {
-  const ctx = useContext(ToastContext)
-  if (!ctx) throw new Error('useToast must be used within <ToastProvider>')
-  return ctx
+  const context = useContext(ToastContext)
+  if (!context) throw new Error('useToast must be used within <ToastProvider>')
+  return context
+}
+
+// Avoid flashing a second indicator for fast requests. Never leave a stale
+// loading notification after navigation, rejection or completion.
+export function useLoadingToast(pending, title) {
+  const { toast, dismiss } = useToast()
+  useEffect(() => {
+    if (!pending) return
+    let id
+    const timer = setTimeout(() => { id = toast({ type: 'loading', title }) }, 600)
+    return () => {
+      clearTimeout(timer)
+      if (id) dismiss(id)
+    }
+  }, [pending, title, toast, dismiss])
 }

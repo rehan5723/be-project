@@ -6,7 +6,7 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        sans: ['system-ui', 'Nirmala UI', 'sans-serif'],
       },
       colors: {
         brand: {
@@ -79,43 +79,6 @@ module.exports = {
         'modal':       '0 24px 64px rgba(10,22,40,0.22), 0 2px 8px rgba(0,0,0,0.08)',
         'brand':       '0 4px 20px rgba(19,86,216,0.35)',
         'focus':       '0 0 0 3px rgba(19,86,216,0.18)',
-      },
-      backgroundImage: {
-        'brand-gradient': 'linear-gradient(135deg, #1356d8 0%, #0a40b0 100%)',
-        'teal-gradient':  'linear-gradient(135deg, #00e2ff 0%, #1356d8 100%)',
-        'page-bg':        'linear-gradient(to bottom right, #e8f0fe, #f0f7ff, #e3ecff)',
-        'dark-panel':     'linear-gradient(160deg, #071226 0%, #0d1f45 45%, #071a3e 100%)',
-      },
-      animation: {
-        'blob':         'blobFloat 7s ease-in-out infinite alternate',
-        'blob-delayed': 'blobFloat 7s ease-in-out 2s infinite alternate',
-        'ecg':          'ecgScroll 2.2s linear infinite',
-        'spin-fast':    'spin 0.7s linear infinite',
-        'fade-in':      'fadeIn 0.3s ease-out',
-        'slide-up':     'slideUp 0.4s ease-out',
-        'slide-in-left':'slideInLeft 0.35s ease-out',
-      },
-      keyframes: {
-        blobFloat: {
-          from: { transform: 'translateY(0) scale(1)' },
-          to:   { transform: 'translateY(30px) scale(1.08)' },
-        },
-        ecgScroll: {
-          from: { transform: 'translateX(0)' },
-          to:   { transform: 'translateX(-40px)' },
-        },
-        fadeIn: {
-          from: { opacity: '0' },
-          to:   { opacity: '1' },
-        },
-        slideUp: {
-          from: { opacity: '0', transform: 'translateY(16px)' },
-          to:   { opacity: '1', transform: 'translateY(0)' },
-        },
-        slideInLeft: {
-          from: { opacity: '0', transform: 'translateX(-16px)' },
-          to:   { opacity: '1', transform: 'translateX(0)' },
-        },
       },
     },
   },

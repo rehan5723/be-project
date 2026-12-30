@@ -1,7 +1,10 @@
+import { useLoadingToast } from '../components/common/Toast'
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Activity, Loader2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import LanguageSwitcher from '../components/common/LanguageSwitcher'
 
 const COUNTRY_CODES = [
   { code: '+91',  flag: '🇮🇳', name: 'India' },
@@ -12,8 +15,8 @@ const COUNTRY_CODES = [
 ]
 
 function PasswordStrength({ password }) {
+  const { t } = useTranslation()
   const score = [/.{8,}/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(r => r.test(password)).length
-  const labels = ['', 'Weak', 'Fair', 'Good', 'Strong']
   const colors = ['', '#ef4444', '#f59e0b', '#3b82f6', '#22c55e']
   if (!password) return null
   return (
@@ -28,7 +31,7 @@ function PasswordStrength({ password }) {
         ))}
       </div>
       <span className="text-[11px] font-semibold min-w-[40px]" style={{ color: colors[score] }}>
-        {labels[score]}
+        {score > 0 ? t(`auth.register.strength.${score}`) : ''}
       </span>
     </div>
   )
@@ -36,6 +39,7 @@ function PasswordStrength({ password }) {
 
 export default function Register() {
   const { register } = useAuth()
+  const { t } = useTranslation()
   const navigate = useNavigate()
 
   const [name, setName]         = useState('')
@@ -50,19 +54,21 @@ export default function Register() {
   const [error, setError]       = useState(null)
   const [success, setSuccess]   = useState(null)
   const [loading, setLoading]   = useState(false)
+  useLoadingToast(loading, t('common.loading'))
 
   function validate() {
-    if (!name.trim())    return 'Full name is required.'
-    if (!email.trim() || !/^[^@]+@[^@]+\.[^@]+$/.test(email)) return 'Enter a valid email address.'
-    if (!mobile.trim() || !/^\d{7,15}$/.test(mobile)) return 'Enter a valid mobile number (digits only).'
-    if (password.length < 8) return 'Password must be at least 8 characters.'
-    if (password !== confirm) return 'Passwords do not match.'
-    if (!agreed) return 'You must accept the Terms & Privacy Policy.'
+    if (!name.trim())    return t('auth.register.errors.name')
+    if (!email.trim() || !/^[^@]+@[^@]+\.[^@]+$/.test(email)) return t('auth.register.errors.email')
+    if (!mobile.trim() || !/^\d{7,15}$/.test(mobile)) return t('auth.register.errors.mobile')
+    if (password.length < 8) return t('auth.register.errors.passwordLength')
+    if (password !== confirm) return t('auth.register.errors.passwordMatch')
+    if (!agreed) return t('auth.register.errors.terms')
     return null
   }
 
   async function handleSubmit(e) {
     e.preventDefault()
+    if (loading) return
     setError(null)
     const msg = validate()
     if (msg) { setError(msg); return }
@@ -70,7 +76,7 @@ export default function Register() {
     setLoading(true)
     try {
       await register({ name: name.trim(), email: email.trim(), mobile: mobile.trim(), country, password })
-      setSuccess('Account created! Redirecting to dashboard…')
+      setSuccess(t('auth.register.success'))
       setTimeout(() => navigate('/dashboard'), 1000)
     } catch (err) {
       setError(err.message)
@@ -86,60 +92,63 @@ export default function Register() {
   return (
     <main className="min-h-screen flex items-center justify-center bg-surface-50 px-6 py-10">
       <section className="w-full max-w-[540px] rounded-2xl bg-white px-8 py-9 border border-surface-200 shadow-card">
-        <div className="flex items-center gap-2.5 mb-7">
-          <div className="w-8 h-8 rounded-xl bg-brand-500 flex items-center justify-center">
-            <Activity size={14} className="text-white" />
+        <div className="flex items-center justify-between gap-2.5 mb-7">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-brand-500 flex items-center justify-center">
+              <Activity size={14} className="text-white" />
+            </div>
+            <div>
+              <span className="text-[18px] font-bold text-brand-600 block leading-none">{t('common.appName')}</span>
+              <span className="text-[10px] font-medium text-ink-400 uppercase tracking-wide">{t('common.taglineFull')}</span>
+            </div>
           </div>
-          <div>
-            <span className="text-[18px] font-bold text-brand-600 block leading-none">Swasthya Setu</span>
-            <span className="text-[10px] font-medium text-ink-400 uppercase tracking-wide">AI-Powered Healthcare</span>
-          </div>
+          <LanguageSwitcher />
         </div>
 
         <div className="mb-7">
-          <h1 className="text-[26px] font-bold text-ink-900 leading-tight">Create your account</h1>
-          <p className="text-[13px] text-ink-500 mt-1.5">Join Swasthya Setu for smarter, connected care</p>
+          <h1 className="text-[26px] font-bold text-ink-900 leading-tight">{t('auth.register.title')}</h1>
+          <p className="text-[13px] text-ink-500 mt-1.5">{t('auth.register.subtitle')}</p>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="flex flex-col gap-1.5">
-              <label className="text-[13px] font-semibold text-ink-900" htmlFor="reg-name">Full name</label>
+              <label className="text-[13px] font-semibold text-ink-900" htmlFor="reg-name">{t('auth.register.nameLabel')}</label>
               <input id="reg-name" className={soloInput} type="text" autoComplete="name"
-                placeholder="Aarav Sharma" value={name} onChange={e => setName(e.target.value)} />
+                placeholder={t('auth.register.namePlaceholder')} value={name} onChange={e => setName(e.target.value)} />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-[13px] font-semibold text-ink-900" htmlFor="reg-email">Email address</label>
+              <label className="text-[13px] font-semibold text-ink-900" htmlFor="reg-email">{t('auth.register.emailLabel')}</label>
               <input id="reg-email" className={soloInput} type="email" autoComplete="email"
-                placeholder="aarav@example.com" value={email} onChange={e => setEmail(e.target.value)} />
+                placeholder={t('auth.register.emailPlaceholder')} value={email} onChange={e => setEmail(e.target.value)} />
             </div>
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-[13px] font-semibold text-ink-900" htmlFor="reg-mobile">Mobile number</label>
+            <label className="text-[13px] font-semibold text-ink-900" htmlFor="reg-mobile">{t('auth.register.mobileLabel')}</label>
             <div className={comboWrap}>
               <select id="reg-country"
                 className="h-full px-3 bg-surface-50 border-r border-surface-300 outline-none text-[14px] text-ink-900 cursor-pointer"
-                value={country} onChange={e => setCountry(e.target.value)} aria-label="Country code">
+                value={country} onChange={e => setCountry(e.target.value)} aria-label={t('auth.countryCode')}>
                 {COUNTRY_CODES.map(c => (
                   <option key={c.code} value={c.code}>{c.flag} {c.code}</option>
                 ))}
               </select>
               <input id="reg-mobile" className={comboInput} type="tel" autoComplete="tel"
-                placeholder="9876543210" value={mobile} onChange={e => setMobile(e.target.value)} />
+                placeholder={t('auth.register.mobilePlaceholder')} value={mobile} onChange={e => setMobile(e.target.value)} />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="flex flex-col gap-1.5">
-              <label className="text-[13px] font-semibold text-ink-900" htmlFor="reg-password">Password</label>
+              <label className="text-[13px] font-semibold text-ink-900" htmlFor="reg-password">{t('auth.register.passwordLabel')}</label>
               <div className={`relative ${comboWrap}`}>
                 <input id="reg-password" className={`${comboInput} pr-12`}
                   type={showPass ? 'text' : 'password'} autoComplete="new-password"
-                  placeholder="Create password" value={password} onChange={e => setPassword(e.target.value)} />
+                  placeholder={t('auth.register.passwordPlaceholder')} value={password} onChange={e => setPassword(e.target.value)} />
                 <button type="button"
                   className="absolute right-3 top-1/2 -translate-y-1/2 bg-transparent border-none cursor-pointer text-sm opacity-60 hover:opacity-100"
-                  onClick={() => setShowPass(v => !v)} aria-label="Toggle password">
+                  onClick={() => setShowPass(v => !v)} aria-label={t('auth.toggle')}>
                   {showPass ? '🙈' : '👁️'}
                 </button>
               </div>
@@ -147,14 +156,14 @@ export default function Register() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-[13px] font-semibold text-ink-900" htmlFor="reg-confirm">Confirm password</label>
+              <label className="text-[13px] font-semibold text-ink-900" htmlFor="reg-confirm">{t('auth.register.confirmLabel')}</label>
               <div className={`relative ${comboWrap}`}>
                 <input id="reg-confirm" className={`${comboInput} pr-12`}
                   type={showConf ? 'text' : 'password'} autoComplete="new-password"
-                  placeholder="Repeat password" value={confirm} onChange={e => setConfirm(e.target.value)} />
+                  placeholder={t('auth.register.confirmPlaceholder')} value={confirm} onChange={e => setConfirm(e.target.value)} />
                 <button type="button"
                   className="absolute right-3 top-1/2 -translate-y-1/2 bg-transparent border-none cursor-pointer text-sm opacity-60 hover:opacity-100"
-                  onClick={() => setShowConf(v => !v)} aria-label="Toggle confirm">
+                  onClick={() => setShowConf(v => !v)} aria-label={t('auth.toggleConfirm')}>
                   {showConf ? '🙈' : '👁️'}
                 </button>
               </div>
@@ -165,10 +174,10 @@ export default function Register() {
             <input id="reg-terms" type="checkbox" className="mt-0.5 w-4 h-4 flex-shrink-0 cursor-pointer accent-brand-500"
               checked={agreed} onChange={e => setAgreed(e.target.checked)} />
             <span>
-              I agree to the{' '}
-              <a href="#" className="text-brand-500 font-semibold hover:underline">Terms of Service</a>
-              {' '}and{' '}
-              <a href="#" className="text-brand-500 font-semibold hover:underline">Privacy Policy</a>
+              {t('auth.register.agreePrefix')}{' '}
+              <a href="#" className="text-brand-500 font-semibold hover:underline">{t('auth.register.terms')}</a>
+              {' '}{t('auth.register.and')}{' '}
+              <a href="#" className="text-brand-500 font-semibold hover:underline">{t('auth.register.privacy')}</a>
             </span>
           </label>
 
@@ -195,13 +204,13 @@ export default function Register() {
             disabled={loading}
             className="h-12 w-full rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-[15px] font-semibold cursor-pointer flex items-center justify-center gap-2 transition-colors disabled:opacity-70 disabled:cursor-not-allowed"
           >
-            {loading ? <Loader2 size={18} className="animate-spin" /> : 'Create Account'}
+            {loading ? <Loader2 size={18} className="animate-spin" /> : t('auth.register.submit')}
           </button>
         </form>
 
         <p className="text-center text-[13px] text-ink-500 mt-5">
-          Already have an account?{' '}
-          <Link to="/login" className="text-brand-500 font-semibold hover:underline">Sign in</Link>
+          {t('auth.register.hasAccount')}{' '}
+          <Link to="/login" className="text-brand-500 font-semibold hover:underline">{t('common.signIn')}</Link>
         </p>
       </section>
     </main>

@@ -1,50 +1,46 @@
-import React, { useEffect, useRef, useState } from 'react'
+import ReportAssessment from '../components/common/ReportAssessment'
+import { AnalysisGuide, AnalysisPage, UploadArea } from '../components/common/AnalysisUI'
+import { measurementText, referenceText } from '../services/reportDisplay'
+import ReportFindings from '../components/common/ReportFindings'
+import ReportInsights from '../components/common/ReportInsights'
+import React, { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   AlertTriangle,
-  CheckCircle2,
-  ChevronDown,
   FileText,
   Info,
   ScanLine,
   ShieldCheck,
   Upload,
-  X,
 } from 'lucide-react'
 import Card from '../components/common/Card'
 import Badge from '../components/common/Badge'
 import Button from '../components/common/Button'
+import DietaryGuidance from '../components/common/DietaryGuidance'
 import { ProcessingSteps } from '../components/common/Loading'
-import { useToast } from '../components/common/Toast'
+import { useLoadingToast, useToast } from '../components/common/Toast'
 import { analyzeMedicalReport } from '../services/api'
 
-const PROCESSING_STEPS = [
-  'Reading the uploaded report',
-  'Extracting health parameters',
-  'Comparing reference ranges',
-  'Preparing plain-language findings',
-]
-
 const STATUS_LABELS = {
-  normal: { label: 'Within range', variant: 'success' },
-  attention: { label: 'Monitor', variant: 'moderate' },
-  high: { label: 'Needs attention', variant: 'high' },
+  Low: { key: 'reports.statusLabels.low', variant: 'moderate' },
+  Normal: { key: 'reports.statusLabels.normal', variant: 'success' },
+  High: { key: 'reports.statusLabels.high', variant: 'high' },
+  'Unable to Interpret': { key: 'reports.statusLabels.unable', variant: 'info' },
 }
 
-function formatDate(value) {
-  return new Intl.DateTimeFormat('en-IN', {
+function formatDate(value, lang) {
+  return new Intl.DateTimeFormat(lang?.startsWith('hi') ? 'hi-IN' : 'en-IN', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   }).format(new Date(value))
 }
 
-function formatValue(value) {
-  return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(value)
-}
-
 function StatusBadge({ status }) {
-  const config = STATUS_LABELS[status] || STATUS_LABELS.normal
-  return <Badge variant={config.variant} dot size="sm">{config.label}</Badge>
+  const { t } = useTranslation()
+  const label = String(status || '').toLowerCase()
+  const config = STATUS_LABELS[label.charAt(0).toUpperCase() + label.slice(1)] || STATUS_LABELS['Unable to Interpret']
+  return <Badge variant={config.variant} dot size="sm">{t(config.key)}</Badge>
 }
 
 function SummaryMetric({ value, label, tone }) {
@@ -64,47 +60,61 @@ function SummaryMetric({ value, label, tone }) {
 }
 
 export default function MedicalReports() {
+  const { t, i18n } = useTranslation()
+  const processingSteps = t('reports.steps', { returnObjects: true })
+  const stepsList = Array.isArray(processingSteps) ? processingSteps : []
   const [file, setFile] = useState(null)
+  const [previewUrl, setPreviewUrl] = useState('')
+  useEffect(() => {
+    if (!file || file.type === 'application/pdf') {
+      setPreviewUrl('')
+      return
+    }
+    const url = URL.createObjectURL(file)
+    setPreviewUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
   const [result, setResult] = useState(null)
   const [processing, setProcessing] = useState(false)
+  useLoadingToast(processing, t('reports.analyzingTitle'))
   const [currentStep, setCurrentStep] = useState(0)
-  const [showDetails, setShowDetails] = useState(false)
-  const inputRef = useRef(null)
+  const [aiProcessingConsent, setAiProcessingConsent] = useState(false)
   const { toast } = useToast()
 
   useEffect(() => {
     if (!processing) return undefined
 
     const timer = setInterval(() => {
-      setCurrentStep((step) => Math.min(step + 1, PROCESSING_STEPS.length - 1))
+      setCurrentStep((step) => Math.min(step + 1, Math.max(0, stepsList.length - 1)))
     }, 850)
 
     return () => clearInterval(timer)
-  }, [processing])
+  }, [processing, stepsList.length])
 
   function selectFile(nextFile) {
     if (!nextFile) return
     const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png']
     if (!allowedTypes.includes(nextFile.type)) {
-      toast({ type: 'error', title: 'Unsupported file', message: 'Please upload a PDF, JPG, or PNG report.' })
+      toast({ type: 'error', title: t('reports.toasts.unsupportedTitle'), message: t('reports.toasts.unsupportedMsg') })
       return
     }
     if (nextFile.size > 10 * 1024 * 1024) {
-      toast({ type: 'error', title: 'File is too large', message: 'Please choose a report smaller than 10 MB.' })
+      toast({ type: 'error', title: t('reports.toasts.tooLargeTitle'), message: t('reports.toasts.tooLargeMsg') })
       return
     }
     setFile(nextFile)
     setResult(null)
-  }
-
-  function handleDrop(event) {
-    event.preventDefault()
-    selectFile(event.dataTransfer.files[0])
+    setAiProcessingConsent(false)
   }
 
   async function handleAnalyze() {
+    if (processing) return
     if (!file) {
-      toast({ type: 'warning', title: 'Upload a report first', message: 'Choose a PDF, JPG, or PNG file to begin.' })
+      toast({ type: 'warning', title: t('reports.toasts.uploadFirstTitle'), message: t('reports.toasts.uploadFirstMsg') })
+      return
+    }
+    if (!aiProcessingConsent) {
+      toast({ type: 'warning', title: t('reports.toasts.privacyTitle'), message: t('reports.toasts.privacyMsg') })
       return
     }
 
@@ -112,11 +122,16 @@ export default function MedicalReports() {
     setCurrentStep(0)
     setResult(null)
     try {
-      const analysis = await analyzeMedicalReport(file)
+      const analysis = await analyzeMedicalReport(file, { aiProcessingConsent })
       setResult(analysis)
-      setCurrentStep(PROCESSING_STEPS.length - 1)
-    } catch {
-      toast({ type: 'error', title: 'Analysis failed', message: 'Please try uploading the report again.' })
+      setCurrentStep(Math.max(0, stepsList.length - 1))
+    } catch (error) {
+      const unreadableReport = error?.code === 'REPORT_TEXT_UNREADABLE'
+      toast({
+        type: 'error',
+        title: t(unreadableReport ? 'reports.toasts.ocrFailedTitle' : 'reports.toasts.failedTitle'),
+        message: t(unreadableReport ? 'reports.toasts.ocrFailedMsg' : 'reports.toasts.failedMsg'),
+      })
     } finally {
       setProcessing(false)
     }
@@ -125,102 +140,30 @@ export default function MedicalReports() {
   function clearFile() {
     setFile(null)
     setResult(null)
-    if (inputRef.current) inputRef.current.value = ''
+    setAiProcessingConsent(false)
   }
 
   return (
-    <div className="p-6 lg:p-8 max-w-6xl mx-auto">
-      <div className="mb-8">
-        <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-xl bg-brand-50 border border-brand-100 flex items-center justify-center flex-shrink-0">
-            <FileText size={21} className="text-brand-500" />
-          </div>
-          <div>
-            <h1 className="text-[26px] font-extrabold text-ink-900 leading-tight">Medical Report Analysis</h1>
-            <p className="text-[14px] text-ink-500 mt-1 max-w-2xl">
-              Upload a blood test or lab report to see extracted values, reference-range comparisons, and a clear summary.
-            </p>
-          </div>
-        </div>
-      </div>
-
+    <AnalysisPage icon={FileText} title={t('reports.title')} description={t('reports.subtitle')}>
       {!result && (
-        <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-6">
-          <Card variant="bordered" className="border-dashed border-2">
-            <div
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={handleDrop}
-              className="min-h-[300px] flex flex-col items-center justify-center text-center rounded-xl bg-surface-50/70 px-6 py-10"
-            >
-              <div className="w-14 h-14 rounded-2xl bg-brand-50 border border-brand-100 flex items-center justify-center mb-4">
-                <Upload size={24} className="text-brand-500" />
-              </div>
-              <h2 className="text-[17px] font-bold text-ink-900">Drop your report here</h2>
-              <p className="text-[13px] text-ink-500 mt-1">or choose a file from your device</p>
-              <input
-                ref={inputRef}
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                className="sr-only"
-                onChange={(event) => selectFile(event.target.files[0])}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="mt-5"
-                leftIcon={<FileText size={15} />}
-                onClick={() => inputRef.current?.click()}
-              >
-                Choose report
-              </Button>
-              <p className="text-[11px] text-ink-400 mt-4">PDF, JPG, or PNG · Maximum 10 MB</p>
-            </div>
-
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+          <Card variant="bordered" padding="none" className="min-w-0 p-4 sm:p-6">
+            <UploadArea title={t('reports.dropTitle')} accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+              formats={t('upload.reports')} file={file} preview={previewUrl}
+              onSelect={files => selectFile(files[0])} onRemove={clearFile} busy={processing} />
             {file && (
-              <div className="mt-4 flex items-center gap-3 p-3 rounded-xl bg-brand-50 border border-brand-100">
-                <FileText size={18} className="text-brand-500 flex-shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-ink-900 truncate">{file.name}</p>
-                  <p className="text-[11px] text-ink-500 mt-0.5">{(file.size / 1024 / 1024).toFixed(2)} MB ready to analyze</p>
-                </div>
-                <button type="button" onClick={clearFile} className="p-1.5 text-ink-400 hover:text-ink-900" aria-label="Remove selected report">
-                  <X size={16} />
-                </button>
-              </div>
+              <label className="mt-4 flex items-start gap-2.5 text-[13px] leading-5 text-ink-500">
+                <input type="checkbox" disabled={processing} checked={aiProcessingConsent} onChange={(event) => setAiProcessingConsent(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-brand-500" />
+                <span>{t('reports.aiConsentCheckbox')}</span>
+              </label>
             )}
 
             <Button type="button" fullWidth size="lg" className="mt-5" loading={processing} onClick={handleAnalyze} leftIcon={<ScanLine size={17} />}>
-              Analyze report
+              {t('reports.analyzeButton')}
             </Button>
           </Card>
 
-          <Card variant="ghost" className="h-fit">
-            <div className="flex items-center gap-2 mb-5">
-              <ShieldCheck size={18} className="text-success-500" />
-              <h2 className="text-[15px] font-bold text-ink-900">What you will receive</h2>
-            </div>
-            <div className="flex flex-col gap-4">
-              {[
-                ['Extracted parameters', 'Values found in your uploaded report'],
-                ['Range comparison', 'A quick view of values inside or outside the provided ranges'],
-                ['Plain-language summary', 'A concise explanation without medical jargon'],
-                ['Suggested next steps', 'Questions and topics to discuss with a professional'],
-              ].map(([title, description]) => (
-                <div key={title} className="flex items-start gap-3">
-                  <CheckCircle2 size={16} className="text-success-500 mt-0.5 flex-shrink-0" />
-                  <div>
-                    <p className="text-[13px] font-semibold text-ink-900">{title}</p>
-                    <p className="text-[12px] text-ink-500 mt-0.5 leading-relaxed">{description}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="mt-6 p-3 rounded-xl bg-white border border-surface-200 flex items-start gap-2.5">
-              <Info size={15} className="text-brand-500 mt-0.5 flex-shrink-0" />
-              <p className="text-[11px] text-ink-500 leading-relaxed">Use the original report and a qualified healthcare professional for decisions about your care.</p>
-            </div>
-          </Card>
+          <AnalysisGuide title={t('reports.whatYouReceive')} items={t('reports.benefits', { returnObjects: true })} note={t('reports.infoBox')} />
         </div>
       )}
 
@@ -231,11 +174,11 @@ export default function MedicalReports() {
               <ScanLine size={18} className="text-brand-500 animate-pulse" />
             </div>
             <div>
-              <h2 className="text-[15px] font-bold text-ink-900">Analyzing your report</h2>
-              <p className="text-[12px] text-ink-500 mt-0.5">This usually takes a few seconds.</p>
+              <h2 className="text-[15px] font-bold text-ink-900">{t('reports.analyzingTitle')}</h2>
+              <p className="text-[12px] text-ink-500 mt-0.5">{t('reports.analyzingSubtitle')}</p>
             </div>
           </div>
-          <ProcessingSteps steps={PROCESSING_STEPS} currentStep={currentStep} />
+          <ProcessingSteps steps={stepsList} currentStep={currentStep} />
         </Card>
       )}
 
@@ -244,46 +187,51 @@ export default function MedicalReports() {
           <Card variant="bordered" className="border-l-4 border-l-brand-500">
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-widest text-brand-500">Analysis complete</p>
-                <h2 className="text-[18px] font-bold text-ink-900 mt-1">{result.fileName}</h2>
-                <p className="text-[12px] text-ink-500 mt-1">Analyzed {formatDate(result.analyzedAt)}</p>
+                <p className="text-[11px] font-bold uppercase tracking-widest text-brand-500">{t('reports.analysisComplete')}</p>
+                <h2 className="break-all text-[18px] font-bold text-ink-900 mt-1">{result.fileName}</h2>
+                <p className="text-[12px] text-ink-500 mt-1">{t('common.analyzedOn', { date: formatDate(result.analyzedAt, i18n.language) })}</p>
               </div>
-              <Badge variant={result.urgencyLevel || 'moderate'} dot>{((result.urgencyLevel || 'moderate').charAt(0).toUpperCase() + (result.urgencyLevel || 'moderate').slice(1))} attention</Badge>
+              <Badge variant="info" dot>{t('common.informationalOnly')}</Badge>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">
-              <SummaryMetric value={result.summary?.total ?? 0} label="Parameters found" tone="neutral" />
-              <SummaryMetric value={result.summary?.normal ?? 0} label="Within range" tone="success" />
-              <SummaryMetric value={result.summary?.attention ?? 0} label="To monitor" tone="warning" />
-              <SummaryMetric value={result.summary?.highPriority ?? 0} label="Needs attention" tone="danger" />
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-6">
+              <SummaryMetric value={result.summary?.total ?? 0} label={t('reports.metrics.total')} tone="neutral" />
+              <SummaryMetric value={result.summary?.low ?? 0} label={t('reports.metrics.low')} tone="warning" />
+              <SummaryMetric value={result.summary?.normal ?? 0} label={t('reports.metrics.normal')} tone="success" />
+              <SummaryMetric value={result.summary?.high ?? 0} label={t('reports.metrics.high')} tone="danger" />
+              <SummaryMetric value={result.summary?.unableToInterpret ?? 0} label={t('reports.metrics.unable')} tone="neutral" />
             </div>
           </Card>
+
+          <ReportAssessment result={result} />
 
           <Card variant="default" padding="none">
             <div className="p-6 pb-4 flex items-center justify-between gap-4">
               <div>
-                <h2 className="text-[16px] font-bold text-ink-900">Parameter overview</h2>
-                <p className="text-[12px] text-ink-500 mt-1">Compared with the reference ranges provided in your report.</p>
+                <h2 className="text-[16px] font-bold text-ink-900">{t('reports.tableTitle')}</h2>
               </div>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setShowDetails((value) => !value)} rightIcon={<ChevronDown size={15} className={showDetails ? 'rotate-180' : ''} />}>
-                {showDetails ? 'Hide details' : 'Show details'}
-              </Button>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-left">
+              <table className="w-full min-w-[820px] text-left">
                 <thead className="bg-surface-50 border-y border-surface-200">
                   <tr className="text-[11px] uppercase tracking-wide text-ink-400">
-                    <th className="px-6 py-3 font-bold">Parameter</th>
-                    <th className="px-4 py-3 font-bold">Reported value</th>
-                    <th className="px-4 py-3 font-bold">Reference range</th>
-                    <th className="px-6 py-3 font-bold">Status</th>
+                    <th className="px-6 py-3 font-bold">{t('reports.colParameter')}</th>
+                    <th className="px-4 py-3 font-bold">{t('reports.colValue')}</th>
+                    <th className="px-4 py-3 font-bold">{t('reports.colRange')}</th>
+                    <th className="px-6 py-3 font-bold">{t('reports.colStatus')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-100">
                   {(result.parameters || []).map((parameter) => (
                     <tr key={parameter.name} className="text-[13px] text-ink-700">
-                      <td className="px-6 py-3.5 font-semibold text-ink-900">{parameter.name}</td>
-                      <td className="px-4 py-3.5">{formatValue(parameter.value)} <span className="text-ink-400">{parameter.unit}</span></td>
-                      <td className="px-4 py-3.5 text-ink-500">{formatValue(parameter.refMin)} - {formatValue(parameter.refMax)} {parameter.unit}</td>
+                      <td className="px-6 py-3.5 font-semibold text-ink-900">
+                        {parameter.name}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {measurementText(parameter)} <span className="text-ink-400">{parameter.unit}</span>
+                      </td>
+                      <td className="px-4 py-3.5 text-ink-500">{referenceText(parameter)}
+                        {parameter.referenceSourceUrl && <span className="block text-xs">{parameter.referenceSource}</span>}
+                      </td>
                       <td className="px-6 py-3.5"><StatusBadge status={parameter.status} /></td>
                     </tr>
                   ))}
@@ -292,23 +240,26 @@ export default function MedicalReports() {
             </div>
           </Card>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <ReportFindings result={result} />
+          {result.insights ? <ReportInsights result={result} /> : (
+            <DietaryGuidance parameters={result.parameters || []} urgencyLevel={result.urgencyLevel} />
+          )}
+          {!result.insights && <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card variant="default">
               <div className="flex items-center gap-2 mb-4">
                 <Info size={17} className="text-brand-500" />
-                <h2 className="text-[15px] font-bold text-ink-900">In simple language</h2>
+                <h2 className="text-[15px] font-bold text-ink-900">{t('reports.simpleLanguage')}</h2>
               </div>
-              <p className="text-[13px] text-ink-600 leading-relaxed">{result.explanation?.simple || (typeof result.explanation === 'string' ? result.explanation : 'The uploaded report was analyzed.')}</p>
-              {showDetails && result.explanation?.detailed && <p className="text-[13px] text-ink-600 leading-relaxed mt-4 pt-4 border-t border-surface-200">{result.explanation.detailed}</p>}
+              <p className="text-[13px] text-ink-600 leading-relaxed">{result.explanation?.simple || (typeof result.explanation === 'string' ? result.explanation : t('reports.defaultExplanation'))}</p>
             </Card>
             <Card variant="default" className="border-l-4 border-warning-500">
               <div className="flex items-center gap-2 mb-4">
                 <AlertTriangle size={17} className="text-warning-600" />
-                <h2 className="text-[15px] font-bold text-ink-900">Suggested next step</h2>
+                <h2 className="text-[15px] font-bold text-ink-900">{t('reports.nextStep')}</h2>
               </div>
               <p className="text-[13px] text-ink-600 leading-relaxed">{result.nextStep}</p>
             </Card>
-          </div>
+          </div>}
 
           <Card variant="ghost" className="flex items-start gap-3">
             <ShieldCheck size={17} className="text-brand-500 mt-0.5 flex-shrink-0" />
@@ -316,11 +267,11 @@ export default function MedicalReports() {
           </Card>
 
           <div className="flex flex-col sm:flex-row justify-between gap-3">
-            <Button type="button" variant="outline" size="sm" onClick={clearFile} leftIcon={<Upload size={15} />}>Analyze another report</Button>
-            <p className="text-[11px] text-ink-400 self-center">Keep your original report available for clinical review.</p>
+            <Button type="button" variant="outline" size="sm" onClick={clearFile} leftIcon={<Upload size={15} />}>{t('reports.analyzeAnother')}</Button>
+            <p className="text-[11px] text-ink-400 self-center">{t('reports.keepOriginal')}</p>
           </div>
         </div>
       )}
-    </div>
+    </AnalysisPage>
   )
 }

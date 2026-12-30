@@ -7,9 +7,15 @@ Shared image and document preprocessing utilities used by all ML routes.
 import base64
 import io
 import logging
+import os
+import shutil
+import time
+from pathlib import Path
 from typing import Optional, Tuple
 
 import numpy as np
+from utils.lab_values import compare_limits, comparison_identity, comparison_scales, inconsistent_platelet_scale
+from service_errors import ServiceRequestError, ProcessingTimeoutError
 try:
     import pytesseract  # OCR wrapper for Tesseract
 except ImportError:
@@ -57,8 +63,8 @@ def decode_image(
 
         return pil_img_resized, arr
 
-    except Exception as exc:
-        logger.exception("decode_image failed: %s", exc)
+    except Exception:
+        logger.warning("decode_image failed.")
         return None, None
 
 
@@ -71,7 +77,6 @@ def image_to_tensor(pil_img: Image.Image, target_size: int = 224):
     even if PyTorch is not installed yet.
     """
     try:
-        import torch
         import torchvision.transforms as T
 
         transform = T.Compose([
@@ -86,96 +91,80 @@ def image_to_tensor(pil_img: Image.Image, target_size: int = 224):
         return None
 
 
-def confidence_to_urgency(confidence: float, label: str) -> str:
-    """
-    Map a model confidence + label to a clinical urgency level.
-    Used by imaging and dermatology routes.
-    """
-    if label.lower() in {"normal", "melanocytic nevus", "benign keratosis", "dermatofibroma"}:
-        return "low"
-
-    if confidence >= 0.80:
-        return "high"
-    if confidence >= 0.50:
-        return "moderate"
-    return "low"
-
-
-# ── PDF helpers ───────────────────────────────────────────────────────────────
-
 # ── OCR & Document helpers ──────────────────────────────────────────────────
 
 def configure_tesseract() -> bool:
-    """
-    Ensure pytesseract knows the executable and tessdata locations.
-    Checks system PATH, common Windows directories, and user AppData.
-    """
+    """Resolve the executable before the first OCR call, including Windows service launches."""
     if pytesseract is None:
         return False
 
-    import os
-    import shutil
+    configured = os.getenv("TESSERACT_CMD")
+    executable = shutil.which(configured or "tesseract")
+    if not executable and not configured and os.name == "nt":
+        # Packaged launchers can redirect LOCALAPPDATA and omit the user's PATH.
+        local = Path.home() / "AppData" / "Local"
+        candidates = [
+            Path(os.environ.get("LOCALAPPDATA") or local) / "Programs",
+            local / "Programs",
+            Path(os.environ.get("ProgramFiles") or r"C:\Program Files"),
+            Path(os.environ.get("ProgramFiles(x86)") or r"C:\Program Files (x86)"),
+        ]
+        for directory in candidates:
+            binary = directory / "Tesseract-OCR" / "tesseract.exe"
+            if binary.is_file():
+                executable = str(binary)
+                break
 
-    # If tesseract is already in PATH and works, keep it
-    if shutil.which("tesseract"):
-        return True
-
-    candidates = [
-        os.path.expandvars(r"%LOCALAPPDATA%\Programs\Tesseract-OCR\tesseract.exe"),
-        r"C:\Program Files\Tesseract-OCR\tesseract.exe",
-        r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
-    ]
-    for path in candidates:
-        if os.path.isfile(path):
-            pytesseract.pytesseract.tesseract_cmd = path
-            tessdata_dir = os.path.join(os.path.dirname(path), "tessdata")
-            if os.path.isdir(tessdata_dir):
-                os.environ["TESSDATA_PREFIX"] = tessdata_dir
-            return True
-    return False
+    if not executable:
+        return False
+    pytesseract.pytesseract.tesseract_cmd = executable
+    return True
 
 
-def decode_pdf_ocr(doc) -> str:
-    """
-    Run OCR on each page of a PyMuPDF (fitz) Document and return concatenated text.
-    """
-    if pytesseract is None:
-        logger.warning("[preprocessing] pytesseract is not installed; OCR extraction unavailable.")
-        return ""
+def run_image_ocr(
+    pil_img: Image.Image, timeout_seconds: float | None = None, *, coordinates: bool = False,
+    single_line: bool = False,
+) -> str | dict:
+    """Use the same executable and error handling for tabular and plain-text OCR."""
+    if not configure_tesseract():
+        logger.error("[report] Tesseract unavailable; check TESSERACT_CMD and PATH.")
+        raise ServiceRequestError(503, "OCR_UNAVAILABLE", "Report OCR is unavailable.")
+
     try:
-        configure_tesseract()
-        ocr_pages = []
-        for page_num in range(len(doc)):
-            page = doc[page_num]
-            # 200 DPI is an optimal sweet spot for speed and OCR accuracy
-            pix = page.get_pixmap(dpi=200)
-            img_bytes = pix.tobytes("png")
-            pil_img = Image.open(io.BytesIO(img_bytes))
-            txt = pytesseract.image_to_string(pil_img)
-            if txt.strip():
-                ocr_pages.append(txt.strip())
-        return "\n".join(ocr_pages).strip()
-    except Exception as exc:
-        logger.warning("[preprocessing] decode_pdf_ocr failed: %s", exc)
-        return ""
+        if coordinates:
+            return pytesseract.image_to_data(
+                pil_img, output_type=pytesseract.Output.DICT, timeout=timeout_seconds,
+                config="--psm 7" if single_line else ""
+            )
+        return pytesseract.image_to_string(pil_img, timeout=timeout_seconds).strip()
+    except (RuntimeError, OSError) as exc:
+        if isinstance(exc, RuntimeError) and "timeout" in str(exc).casefold():
+            raise ProcessingTimeoutError() from exc
+        logger.error("[report] OCR failed (%s); check Tesseract, language data and temp access.", type(exc).__name__)
+        raise ServiceRequestError(503, "OCR_UNAVAILABLE", "Report OCR is unavailable.") from exc
 
 
-def run_image_ocr(pil_img: Image.Image) -> str:
-    """
-    Run OCR on a PIL Image using Tesseract.
-    """
-    if pytesseract is None:
-        logger.warning("[preprocessing] pytesseract is not installed; OCR extraction unavailable.")
-        return ""
-    try:
-        configure_tesseract()
-        return pytesseract.image_to_string(pil_img).strip()
-    except Exception as exc:
-        logger.warning("[preprocessing] run_image_ocr failed: %s", exc)
-        return ""
+def decode_pdf_ocr(doc, timeout_seconds: float | None = None) -> str:
+    """Retry sparse PDFs as plain text within the remaining processing budget."""
+    pages = []
+    deadline = time.monotonic() + timeout_seconds if timeout_seconds is not None else None
+    for page in doc:
+        pix = page.get_pixmap(dpi=200, alpha=False)
+        with Image.open(io.BytesIO(pix.tobytes("png"))) as image:
+            remaining = deadline - time.monotonic() if deadline is not None else None
+            if remaining is not None and remaining <= 0:
+                raise ProcessingTimeoutError()
+            text = run_image_ocr(image, timeout_seconds=remaining)
+            if text:
+                pages.append(text)
+    return "\n".join(pages)
 
 
-def decode_pdf_text(file_payload: dict, max_chars: int = 12_000) -> str:
+def decode_pdf_text(
+    file_payload: dict,
+    max_chars: int = 12_000,
+    ocr_timeout_seconds: float | None = None,
+) -> str:
     """
     Extract plain text from a base64-encoded PDF using PyMuPDF,
     automatically falling back to Tesseract OCR if the PDF is scanned or has sparse text.
@@ -190,24 +179,21 @@ def decode_pdf_text(file_payload: dict, max_chars: int = 12_000) -> str:
         import fitz  # PyMuPDF
 
         pdf_bytes = base64.b64decode(file_payload["contentBase64"])
-        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-        pages_text = [page.get_text() for page in doc]
-        full_text = "\n".join(pages_text).strip()
-
-        # If digital text extraction extracted very little (scanned report / image PDF), run OCR
-        if len(full_text) < 150:
-            logger.info("[preprocessing] PDF text sparse (%d chars) — running Tesseract OCR fallback", len(full_text))
-            ocr_text = decode_pdf_ocr(doc)
-            combined = (full_text + "\n" + ocr_text).strip()
-            return combined[:max_chars]
-
-        return full_text[:max_chars]
+        with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
+            full_text = "\n".join(page.get_text() for page in doc).strip()
+            if len(full_text) < 150:
+                logger.info("[preprocessing] PDF text sparse (%d chars) - running OCR fallback", len(full_text))
+                ocr_text = decode_pdf_ocr(doc, timeout_seconds=ocr_timeout_seconds)
+                full_text = (full_text + "\n" + ocr_text).strip()
+            return full_text[:max_chars]
 
     except ImportError:
         logger.warning("PyMuPDF not installed — PDF text extraction unavailable")
         return ""
-    except Exception as exc:
-        logger.exception("decode_pdf_text failed: %s", exc)
+    except ServiceRequestError:
+        raise
+    except Exception:
+        logger.warning("decode_pdf_text failed.")
         return ""
 
 
@@ -216,6 +202,15 @@ def decode_pdf_text(file_payload: dict, max_chars: int = 12_000) -> str:
 # Known lab test name aliases → canonical feature name
 _ALIAS_MAP = {
     # CBC / Hemogram
+    "mpv": "mpv", "mean platelet volume": "mpv", "mean platelet vol": "mpv",
+    "pdw": "pdw", "platelet distribution width": "pdw",
+    "red blood cell count": "rbc", "red cell count": "rbc", "erythrocyte count": "rbc",
+    "white blood cell count": "wbc", "white cell count": "wbc", "leucocytes": "wbc",
+    "leucocyte count": "wbc", "leukocyte count": "wbc", "total wbc": "wbc",
+    "haematocrit": "hematocrit", "mean cell volume": "mcv",
+    "mean corpuscular haemoglobin concentration": "mchc", "mean cell haemoglobin concentration": "mchc",
+    "mean cell hemoglobin concentration": "mchc", "mean cell hemoglobin": "mch",
+    "mean corpuscular haemoglobin": "mch", "mean cell haemoglobin": "mch",
     "haemoglobin": "hemoglobin", "hgb": "hemoglobin", "hb": "hemoglobin", "hemoglobin": "hemoglobin",
     "rbc count": "rbc", "red blood cells": "rbc", "total rbc count": "rbc", "total rbc": "rbc", "rbc": "rbc",
     "wbc count": "wbc", "white blood cells": "wbc", "leukocytes": "wbc", "total leukocyte count": "wbc",
@@ -226,7 +221,8 @@ _ALIAS_MAP = {
     "mcv": "mcv", "mean corpuscular volume": "mcv",
     "mchc": "mchc", "mean corpuscular hemoglobin concentration": "mchc",
     "mch": "mch", "mean corpuscular hemoglobin": "mch",
-    "rdw": "rdw", "rdw-cv": "rdw", "rdw_cv": "rdw", "rdw-sd": "rdw", "red cell distribution width": "rdw",
+    "rdw": "rdw", "rdw-cv": "rdw", "rdw cv": "rdw", "rdw-sd": "rdw_sd", "rdw sd": "rdw_sd",
+    "red cell distribution width": "rdw",
     "neutrophils": "neutrophils", "neutrophil": "neutrophils", "polymorphs": "neutrophils",
     "lymphocytes": "lymphocytes", "lymphocyte": "lymphocytes",
     "monocytes": "monocytes", "monocyte": "monocytes",
@@ -351,20 +347,25 @@ REFERENCE_RANGES = {
 }
 
 
+def normalize_lab_name(raw_name: str) -> str:
+    import re
+    name = re.sub(r"\b(?:[a-z]\.\s*)+[a-z]\.?(?![a-z])", lambda m: re.sub(r"[.\s]", "", m[0]),
+                  raw_name.casefold())
+    return re.sub(r"[:*.,_()\s]+", " ", name).strip()
+
+
 def canonicalise_parameter_name(raw_name: str) -> str:
     """Normalise a lab test name to a canonical feature key."""
     import re
-    # Remove punctuation like colons, asterisks, dots
-    cleaned = re.sub(r"[:\*\.\,\_]+", " ", raw_name).strip().lower()
-    cleaned = re.sub(r"\s+", " ", cleaned)
+    cleaned = normalize_lab_name(raw_name)
 
     if cleaned in _ALIAS_MAP:
         return _ALIAS_MAP[cleaned]
 
     # Partial match aliases (e.g. "Total Leucocyte Count (TLC)" -> match "leucocyte count")
-    for alias, canon in _ALIAS_MAP.items():
-        if alias in cleaned:
-            return canon
+    for alias in sorted(_ALIAS_MAP, key=len, reverse=True):
+        if re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", cleaned):
+            return _ALIAS_MAP[alias]
 
     return cleaned.replace(" ", "_")
 
@@ -375,49 +376,47 @@ def classify_parameter(
     unit: str = "",
     ref_min: Optional[float] = None,
     ref_max: Optional[float] = None,
+    *,
+    value_operator: str = "=",
+    ref_min_operator: str = "≥",
+    ref_max_operator: str = "≤",
+    reference_unit: Optional[str] = None,
 ) -> dict:
-    """
-    Given a canonical parameter name and its numeric value,
-    return a parameter dict with clinical status and reference range.
-    Uses extracted document reference range if provided; otherwise falls back to standard tables.
-    """
-    canon = canonicalise_parameter_name(name)
-
-    # Use explicit document ref range if available, otherwise lookup table
-    if ref_min is None or ref_max is None:
-        ref = REFERENCE_RANGES.get(canon)
-        if ref is not None:
-            ref_min, ref_max = ref
-
-    if ref_min is None and ref_max is None:
-        return {
-            "name": name, "value": value, "unit": unit,
-            "refMin": None, "refMax": None, "status": "normal",
-        }
-
-    # Auto unit scaling for counts reported in absolute numbers vs. thousands
-    val_to_compare = value
-    if canon == "wbc" and ref_max is not None and ref_max <= 25.0 and val_to_compare > 100.0:
-        val_to_compare = val_to_compare / 1000.0
-    elif canon == "platelets" and ref_max is not None and ref_max <= 1000.0 and val_to_compare > 1000.0:
-        val_to_compare = val_to_compare / 1000.0
-
-    # Handle one-sided ranges (e.g. < 100 or > 50)
-    if ref_min is not None and val_to_compare < ref_min:
-        deviation = (ref_min - val_to_compare) / max(ref_min, 1.0)
-        status = "high" if deviation > 0.25 else "attention"
-    elif ref_max is not None and val_to_compare > ref_max:
-        deviation = (val_to_compare - ref_max) / max(ref_max, 1.0)
-        status = "high" if deviation > 0.25 else "attention"
-    else:
-        status = "normal"
-
+    """Compare a measurement to its printed interval without changing the report units."""
+    if reference_unit is None:
+        reference_unit = unit
+    canonical = comparison_identity(canonicalise_parameter_name(name), name, unit)
+    scales = comparison_scales(canonical, unit, reference_unit)
+    status = compare_limits(value, value_operator, ref_min, ref_max, ref_min_operator, ref_max_operator, scales)
+    scale_conflict = (canonical == "platelets" and status in ("low", "high", "normal")
+                      and inconsistent_platelet_scale(value, ref_min, ref_max, scales))
+    has_range = ref_min is not None or ref_max is not None
+    if ref_min is not None and ref_max is not None and ref_min > ref_max:
+        has_range = False
+    reason = None
+    if scale_conflict:
+        reason = "PLATELET_SCALE_CONFLICT"
+    elif status == "unable_to_interpret":
+        if ref_min is None and ref_max is None:
+            reason = "MISSING_REFERENCE_RANGE"
+        elif not has_range or (ref_min == ref_max and (ref_min_operator == ">" or ref_max_operator == "<")):
+            reason = "INVALID_REFERENCE_RANGE"
+        elif not unit or not reference_unit:
+            reason = "MISSING_UNIT"
+        elif not scales:
+            reason = "INCOMPATIBLE_OR_UNSUPPORTED_UNIT"
+        elif value_operator in ("<", "<=", "≤", ">", ">=", "≥"):
+            reason = "INDETERMINATE_COMPARATOR"
+        else:
+            reason = "INVALID_MEASUREMENT"
     return {
-        "name": name,
-        "value": value,
-        "unit": unit,
-        "refMin": ref_min,
-        "refMax": ref_max,
-        "status": status,
+        "reasonCode": reason,
+        "comparisonMethod": "printed_interval_v1" if has_range else None,
+        "name": name, "value": value, "unit": unit, "valueOperator": value_operator,
+        "refMin": ref_min, "refMax": ref_max, "referenceUnit": reference_unit,
+        "refMinOperator": ref_min_operator if ref_min is not None else None,
+        "refMaxOperator": ref_max_operator if ref_max is not None else None,
+        "referenceSource": "laboratory_report" if has_range else None,
+        "status": "unable_to_interpret" if scale_conflict else status,
+        **({"unitScaleConflict": True} if scale_conflict else {}),
     }
-

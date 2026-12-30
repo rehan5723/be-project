@@ -34,6 +34,7 @@ export default function AppShell({ pageTitle }) {
             <Sidebar
               collapsed={false}
               onToggle={() => setMobileSidebarOpen(false)}
+              onNavigate={() => setMobileSidebarOpen(false)}
             />
           </div>
         </>

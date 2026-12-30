@@ -1,0 +1,97 @@
+{
+  "architecture": "torchvision.models.efficientnet_b0",
+  "classifier": "Dropout(0.2), Linear(1280,4)",
+  "classes": [
+    "glioma",
+    "meningioma",
+    "pituitary",
+    "noTumour"
+  ],
+  "preprocessing": {
+    "archive_sha256": "edc2295d0eb6be19aa4ecee74974db0efbb5e088ddcdfde5229e3e2bfb0d010b",
+    "classes": [
+      "glioma",
+      "meningioma",
+      "pituitary",
+      "noTumour"
+    ],
+    "dataset": "briscdataset/brisc2025",
+    "evaluation_unit": "image",
+    "format": "PNG",
+    "loader": {
+      "augmentation": null,
+      "channels": "repeat L three times",
+      "mean": [
+        0.485,
+        0.456,
+        0.406
+      ],
+      "scale": "float32 / 255",
+      "std": [
+        0.229,
+        0.224,
+        0.225
+      ]
+    },
+    "mode": "L",
+    "offline": [
+      "EXIF transpose",
+      "PIL convert L",
+      "contain Lanczos",
+      "center on black, odd extra bottom/right"
+    ],
+    "patient_ids": false,
+    "sequence": "T1 (filename); contrast not individually verified",
+    "size": [
+      224,
+      224
+    ],
+    "split": {
+      "ordering": "SHA256 of UTF-8 seed:source, ascending; round validation count per stratum",
+      "seed": 42,
+      "stratify": [
+        "label",
+        "plane"
+      ],
+      "validation_fraction": 0.2
+    },
+    "version": 6
+  },
+  "dataset": "briscdataset/brisc2025",
+  "dataset_version": 6,
+  "manifest_sha256": {
+    "test": "6f667965417de9e137e1210eab9f98bed9d21ed134bb9d7dfadef2590391c6ca",
+    "train": "cc26766ba203618b3cddbfb0286392081c2fb2c72dd564512b38ca1c664a23f3",
+    "validation": "e0a68849785dc3de041345b91cc463da8a553cf146b9af3111e18754aef8e6e4"
+  },
+  "checkpoint_sha256": "5010e9fb6685cf8e3248a4fe446a5d4685796774d4c4f863cef30b2fb2e98149",
+  "weights": "efficientnet_b0_rwightman-7f5810bc.pth",
+  "pretrained_sha256": "7f5810bc96def8f7552d5b7e68d53c4786f81167d28291b21c0d90e1fca14934",
+  "torch": "2.14.0+cpu",
+  "torchvision": "0.29.0+cpu",
+  "training": {
+    "frozen_backbone": true,
+    "feature_cache": "RAM",
+    "batch_size": 8,
+    "workers": 0,
+    "cpu_threads": 4,
+    "seed": 42,
+    "optimizer": "AdamW",
+    "lr": 0.001,
+    "weight_decay": 0.01,
+    "loss": "CrossEntropyLoss",
+    "class_weights": [
+      0.8844797015190125,
+      1.2892030477523804,
+      1.753496527671814,
+      0.6564136147499084
+    ],
+    "max_epochs": 25,
+    "patience": 5,
+    "epochs": 24,
+    "selection": "validation macro F1",
+    "best_epoch": 19,
+    "validation_macro_f1": 0.9348558034937352
+  },
+  "limitations": "Image-level research only. No patient IDs or clinical validation."
+}

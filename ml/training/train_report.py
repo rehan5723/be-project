@@ -9,7 +9,7 @@ parameters from a CBC / metabolic panel.
 
 Strategy:
   - Generate synthetic lab data using realistic reference ranges
-  - Add Gaussian noise to simulate real-world variation
+  - Sample in-range baselines and inject 1–4 deviations in positive panels
   - Train a Random Forest + calibrate probabilities with CalibratedClassifier
   - Evaluate on a held-out test split
   - Save the final model to saved_models/report_classifier.pkl
@@ -28,7 +28,6 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import numpy as np
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier, VotingClassifier
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.model_selection import train_test_split, StratifiedKFold, cross_val_score
@@ -39,6 +38,8 @@ from sklearn.metrics import (
 )
 import joblib
 
+from training.report_experiment import MODEL_FEATURES
+from training.report_samples import generate_dataset
 from utils.preprocessing import REFERENCE_RANGES
 
 # ── Config ────────────────────────────────────────────────────────────────────
@@ -47,10 +48,13 @@ N_SAMPLES       = 8000      # total synthetic samples
 ABNORMAL_RATIO  = 0.40      # 40% abnormal cases
 SAVE_PATH       = ROOT / "saved_models" / "report_classifier.pkl"
 METADATA_PATH   = ROOT / "saved_models" / "report_classifier_meta.json"
+candidate = "--candidate" in sys.argv
+if candidate:
+    SAVE_PATH = SAVE_PATH.parent / "candidates" / "report_intervals.pkl"
+    METADATA_PATH = SAVE_PATH.with_name("report_intervals_meta.json")
 
-np.random.seed(RANDOM_STATE)
-
-FEATURES = list(REFERENCE_RANGES.keys())
+FEATURES = list(MODEL_FEATURES)
+FEATURE_RANGES = {feature: REFERENCE_RANGES[feature] for feature in FEATURES}
 N_FEATURES = len(FEATURES)
 
 print(f"Training Report Classifier")
@@ -62,83 +66,8 @@ print()
 
 # ── 1. Synthetic data generation ──────────────────────────────────────────────
 
-def sample_normal_value(ref_min: float, ref_max: float) -> float:
-    """Sample a value that is within the normal range (Gaussian centred on midpoint)."""
-    mid = (ref_min + ref_max) / 2
-    std = (ref_max - ref_min) / 5   # ±2σ fits within range most of the time
-    value = np.random.normal(mid, std)
-    # Clip to slightly outside range to allow borderline normals
-    value = np.clip(value, ref_min * 0.90, ref_max * 1.10)
-    return float(value)
-
-
-def sample_abnormal_value(ref_min: float, ref_max: float, direction: str) -> float:
-    """Sample a value clearly outside the normal range."""
-    span = ref_max - ref_min
-    if direction == "high":
-        # 20-80% above the upper limit
-        multiplier = np.random.uniform(0.20, 0.80)
-        value = ref_max + span * multiplier
-    else:
-        # 20-80% below the lower limit
-        multiplier = np.random.uniform(0.20, 0.80)
-        value = ref_min - span * multiplier
-        value = max(value, 0.0)   # lab values can't be negative
-    return float(value)
-
-
-def generate_dataset(n_samples: int, abnormal_ratio: float):
-    """
-    Generate synthetic lab report dataset.
-
-    Returns:
-        X: (n_samples, n_features) float array
-        y: (n_samples,) int array  — 0=normal, 1=abnormal
-    """
-    n_abnormal = int(n_samples * abnormal_ratio)
-    n_normal   = n_samples - n_abnormal
-
-    X_rows, y_rows = [], []
-
-    # ── Normal samples ────────────────────────────────────────────────────────
-    for _ in range(n_normal):
-        row = [
-            sample_normal_value(ref_min, ref_max)
-            for ref_min, ref_max in REFERENCE_RANGES.values()
-        ]
-        X_rows.append(row)
-        y_rows.append(0)
-
-    # ── Abnormal samples ──────────────────────────────────────────────────────
-    for _ in range(n_abnormal):
-        row = [
-            sample_normal_value(ref_min, ref_max)
-            for ref_min, ref_max in REFERENCE_RANGES.values()
-        ]
-
-        # Randomly make 1–4 features abnormal
-        n_abnormal_features = np.random.randint(1, 5)
-        abnormal_indices = np.random.choice(N_FEATURES, size=n_abnormal_features, replace=False)
-
-        for idx in abnormal_indices:
-            feature = FEATURES[idx]
-            ref_min, ref_max = REFERENCE_RANGES[feature]
-            direction = np.random.choice(["high", "low"])
-            row[idx] = sample_abnormal_value(ref_min, ref_max, direction)
-
-        X_rows.append(row)
-        y_rows.append(1)
-
-    X = np.array(X_rows, dtype=np.float32)
-    y = np.array(y_rows, dtype=np.int32)
-
-    # Shuffle
-    perm = np.random.permutation(len(X))
-    return X[perm], y[perm]
-
-
 print("Generating synthetic training data...")
-X, y = generate_dataset(N_SAMPLES, ABNORMAL_RATIO)
+X, y = generate_dataset(FEATURE_RANGES, N_SAMPLES, ABNORMAL_RATIO, RANDOM_STATE)
 print(f"  Generated {len(X)} samples  (normal={sum(y==0)}, abnormal={sum(y==1)})")
 
 X_train, X_test, y_train, y_test = train_test_split(
@@ -156,7 +85,7 @@ rf = RandomForestClassifier(
     min_samples_leaf=4,
     class_weight="balanced",
     random_state=RANDOM_STATE,
-    n_jobs=-1,
+    n_jobs=1,
 )
 
 gb = GradientBoostingClassifier(
@@ -171,7 +100,7 @@ gb = GradientBoostingClassifier(
 ensemble = VotingClassifier(
     estimators=[("rf", rf), ("gb", gb)],
     voting="soft",
-    n_jobs=-1,
+    n_jobs=1,
 )
 
 # Pipeline: scale → ensemble → calibrate probabilities
@@ -183,11 +112,11 @@ pipeline = Pipeline([
 
 # ── 3. Cross-validation ───────────────────────────────────────────────────────
 
-print("Running 5-fold cross-validation...")
-cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
-cv_scores = cross_val_score(pipeline, X_train, y_train, cv=cv, scoring="roc_auc", n_jobs=-1)
-print(f"  CV ROC-AUC: {cv_scores.mean():.4f} ± {cv_scores.std():.4f}")
-print()
+if not candidate:
+    print("Running 5-fold cross-validation...")
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
+    cv_scores = cross_val_score(pipeline, X_train, y_train, cv=cv, scoring="roc_auc", n_jobs=-1)
+    print(f"  CV ROC-AUC: {cv_scores.mean():.4f} ± {cv_scores.std():.4f}")
 
 
 # ── 4. Final training ─────────────────────────────────────────────────────────
@@ -235,7 +164,8 @@ metadata = {
     "n_features":     N_FEATURES,
     "feature_names":  FEATURES,
     "n_training":     int(len(X_train)),
-    "cv_roc_auc":     float(cv_scores.mean()),
+    "cv_roc_auc":     None if candidate else float(cv_scores.mean()),
+    "generator":      "synthetic-intervals-v2",
     "test_accuracy":  float(acc),
     "test_roc_auc":   float(roc_auc),
     "classes":        ["normal", "abnormal"],
@@ -246,4 +176,10 @@ with open(METADATA_PATH, "w") as f:
 print(f"Metadata saved -> {METADATA_PATH}")
 print()
 print("Phase 2 training complete! DONE")
-print("Restart Flask and /health will show report: 'ready'")
+if candidate:
+    from benchmark_report import mock_panels
+    for group, panels, expected in mock_panels():
+        hits = (pipeline.predict(panels.astype("float32")) == expected).sum()
+        print(f"{group}: {hits}/{len(panels)} agree with synthetic intervals")
+else:
+    print("Saved for offline research only.")

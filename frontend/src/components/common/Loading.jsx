@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import React from 'react'
 import { Loader2 } from 'lucide-react'
 
@@ -13,32 +14,13 @@ export function Spinner({ size = 'md', className = '' }) {
 }
 
 /* ── PageLoader — full-screen centred spinner ────────── */
-export function PageLoader({ text = 'Loading…' }) {
+export function PageLoader({ text }) {
+  const { t } = useTranslation()
+  if (text === undefined) text = t('common.loading')
   return (
     <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
       <Spinner size="lg" />
       {text && <p className="text-[14px] text-ink-500">{text}</p>}
-    </div>
-  )
-}
-
-/* ── SkeletonBlock — placeholder block ────── */
-export function SkeletonBlock({ className = '' }) {
-  return (
-    <div
-      className={`bg-surface-200 animate-pulse rounded-lg ${className}`}
-    />
-  )
-}
-
-/* ── SkeletonCard — multi-line card skeleton ─────────── */
-export function SkeletonCard() {
-  return (
-    <div className="bg-white rounded-2xl shadow-card p-6 flex flex-col gap-3">
-      <SkeletonBlock className="h-5 w-1/3" />
-      <SkeletonBlock className="h-4 w-full" />
-      <SkeletonBlock className="h-4 w-3/4" />
-      <SkeletonBlock className="h-4 w-1/2" />
     </div>
   )
 }

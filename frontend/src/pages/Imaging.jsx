@@ -1,36 +1,73 @@
-import React, { useEffect, useRef, useState } from 'react'
+import { AnalysisGuide, AnalysisPage, UploadArea } from '../components/common/AnalysisUI'
+import React, { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { hasText, ModelScore, PriorityBadge, urgencyLevel as getUrgencyLevel, XRayScope } from '../components/common/ClassificationResult'
 import {
   AlertTriangle,
-  CheckCircle2,
   FileImage,
-  ImagePlus,
   Info,
   Scan,
+  Brain,
   ShieldCheck,
   Upload,
-  X,
 } from 'lucide-react'
 import Card from '../components/common/Card'
-import Badge from '../components/common/Badge'
 import Button from '../components/common/Button'
 import { ProcessingSteps } from '../components/common/Loading'
-import { useToast } from '../components/common/Toast'
-import { analyzeMRI, analyzeXRay } from '../services/api'
+import { useLoadingToast, useToast } from '../components/common/Toast'
+import { analyzeXRay } from '../services/api'
 
-const PROCESSING_STEPS = [
-  'Reading the uploaded image',
-  'Checking image quality and anatomy',
-  'Reviewing visible patterns',
-  'Preparing preliminary findings',
-]
+export function ImagingPage({ mri = false, children }) {
+  const { t } = useTranslation()
+  return (
+    <AnalysisPage icon={mri ? Brain : Scan} title={t(mri ? 'nav.brainMRI' : 'nav.imaging')}
+      description={t(mri ? 'brainMRI.subtitle' : 'imaging.subtitle')}>
+      {children}
+    </AnalysisPage>
+  )
+}
 
-const MODALITIES = [
-  { value: 'xray', label: 'X-Ray', hint: 'Chest, bones, and more' },
-  { value: 'mri', label: 'MRI', hint: 'Brain and soft tissue' },
-]
+function ImagingPriorityNotice({ urgencyLevel }) {
+  const { t } = useTranslation()
+  const noticeConfig = {
+    critical: {
+      icon: AlertTriangle,
+      className: 'bg-danger-50 border-danger-border text-danger-700',
+      iconClassName: 'text-danger-600',
+    },
+    high: {
+      icon: AlertTriangle,
+      className: 'bg-danger-50 border-danger-border text-danger-700',
+      iconClassName: 'text-danger-600',
+    },
+    moderate: {
+      icon: Info,
+      className: 'bg-warning-50 border-warning-border text-warning-700',
+      iconClassName: 'text-warning-600',
+    },
+    low: {
+      icon: ShieldCheck,
+      className: 'bg-teal-50 border-teal-100 text-teal-800',
+      iconClassName: 'text-teal-600',
+    },
+    unknown: {
+      icon: Info,
+      className: 'bg-surface-50 border-surface-200 text-ink-600',
+      iconClassName: 'text-ink-500',
+    },
+  }[urgencyLevel]
+  const Icon = noticeConfig.icon
 
-function formatDate(value) {
-  return new Intl.DateTimeFormat('en-IN', {
+  return (
+    <div className={`mt-5 p-3 rounded-xl border flex items-start gap-2.5 ${noticeConfig.className}`}>
+      <Icon size={16} className={`${noticeConfig.iconClassName} mt-0.5 flex-shrink-0`} />
+      <p className="text-[12px] leading-relaxed">{t(`imaging.priorityNotices.${urgencyLevel}`)}</p>
+    </div>
+  )
+}
+
+function formatDate(value, lang) {
+  return new Intl.DateTimeFormat(lang?.startsWith('hi') ? 'hi-IN' : 'en-IN', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -38,14 +75,22 @@ function formatDate(value) {
 }
 
 export default function Imaging() {
-  const [modality, setModality] = useState('xray')
+  const { t, i18n } = useTranslation()
   const [file, setFile] = useState(null)
   const [previewUrl, setPreviewUrl] = useState('')
   const [result, setResult] = useState(null)
   const [processing, setProcessing] = useState(false)
+  useLoadingToast(processing, t('imaging.reviewingTitle', { modality: t('nav.imaging') }))
   const [currentStep, setCurrentStep] = useState(0)
-  const inputRef = useRef(null)
+  const [aiProcessingConsent, setAiProcessingConsent] = useState(false)
+  const urgencyLevel = getUrgencyLevel(result?.urgencyLevel)
+  const findings = (result?.findings || []).filter((item) => hasText(item?.label) || hasText(item?.finding))
   const { toast } = useToast()
+
+  const rawSteps = t('imaging.steps', { returnObjects: true })
+  const stepsList = Array.isArray(rawSteps) ? rawSteps : []
+  const rawTips = t('imaging.tips', { returnObjects: true })
+  const tipsList = Array.isArray(rawTips) ? rawTips : []
 
   useEffect(() => {
     if (!file) {
@@ -61,28 +106,34 @@ export default function Imaging() {
   useEffect(() => {
     if (!processing) return undefined
     const timer = setInterval(() => {
-      setCurrentStep((step) => Math.min(step + 1, PROCESSING_STEPS.length - 1))
-    }, modality === 'mri' ? 1050 : 850)
+      setCurrentStep((step) => Math.min(step + 1, Math.max(0, stepsList.length - 1)))
+    }, 850)
     return () => clearInterval(timer)
-  }, [processing, modality])
+  }, [processing, stepsList.length])
 
   function selectFile(nextFile) {
     if (!nextFile) return
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(nextFile.type)) {
-      toast({ type: 'error', title: 'Unsupported image', message: 'Please upload a JPG, PNG, or WebP image.' })
+      toast({ type: 'error', title: t('imaging.toasts.unsupportedTitle'), message: t('imaging.toasts.unsupportedMsg') })
       return
     }
     if (nextFile.size > 15 * 1024 * 1024) {
-      toast({ type: 'error', title: 'Image is too large', message: 'Please choose an image smaller than 15 MB.' })
+      toast({ type: 'error', title: t('imaging.toasts.tooLargeTitle'), message: t('imaging.toasts.tooLargeMsg') })
       return
     }
     setFile(nextFile)
     setResult(null)
+    setAiProcessingConsent(false)
   }
 
   async function handleAnalyze() {
+    if (processing) return
     if (!file) {
-      toast({ type: 'warning', title: 'Upload an image first', message: 'Choose an X-Ray or MRI image to begin.' })
+      toast({ type: 'warning', title: t('imaging.toasts.uploadFirstTitle'), message: t('imaging.toasts.uploadFirstMsg') })
+      return
+    }
+    if (!aiProcessingConsent) {
+      toast({ type: 'warning', title: t('imaging.toasts.privacyTitle'), message: t('imaging.toasts.privacyMsg') })
       return
     }
 
@@ -90,11 +141,11 @@ export default function Imaging() {
     setCurrentStep(0)
     setResult(null)
     try {
-      const analysis = modality === 'mri' ? await analyzeMRI(file) : await analyzeXRay(file)
+      const analysis = await analyzeXRay(file, aiProcessingConsent)
       setResult(analysis)
-      setCurrentStep(PROCESSING_STEPS.length - 1)
-    } catch {
-      toast({ type: 'error', title: 'Analysis failed', message: 'Please try uploading the image again.' })
+      setCurrentStep(Math.max(0, stepsList.length - 1))
+    } catch (error) {
+      toast({ type: 'error', title: t('imaging.toasts.failedTitle'), message: error.message || t('imaging.toasts.failedMsg') })
     } finally {
       setProcessing(false)
     }
@@ -103,104 +154,104 @@ export default function Imaging() {
   function clearFile() {
     setFile(null)
     setResult(null)
-    if (inputRef.current) inputRef.current.value = ''
+    setAiProcessingConsent(false)
   }
 
   return (
-    <div className="p-6 lg:p-8 max-w-6xl mx-auto">
-      <div className="mb-8 flex items-start gap-3">
-        <div className="w-11 h-11 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center flex-shrink-0">
-          <Scan size={21} className="text-teal-600" />
-        </div>
-        <div>
-          <h1 className="text-[26px] font-extrabold text-ink-900 leading-tight">X-Ray / MRI Analysis</h1>
-          <p className="text-[14px] text-ink-500 mt-1 max-w-2xl">Upload a medical image for a preliminary AI-assisted review. A radiologist or specialist should always make the final assessment.</p>
-        </div>
-      </div>
-
+    <>
       {!result && (
-        <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-6">
-          <Card variant="bordered">
-            <div className="mb-5">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-ink-400 mb-3">Choose modality</p>
-              <div className="grid grid-cols-2 gap-3">
-                {MODALITIES.map((item) => (
-                  <button
-                    key={item.value}
-                    type="button"
-                    onClick={() => { setModality(item.value); setResult(null) }}
-                    className={`text-left p-3 rounded-xl border transition-colors ${modality === item.value ? 'bg-brand-50 border-brand-300 ring-2 ring-brand-100' : 'bg-white border-surface-200 hover:border-brand-200'}`}
-                  >
-                    <p className="text-[13px] font-bold text-ink-900">{item.label}</p>
-                    <p className="text-[11px] text-ink-500 mt-1">{item.hint}</p>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => { event.preventDefault(); selectFile(event.dataTransfer.files[0]) }}
-              className="min-h-[250px] flex flex-col items-center justify-center text-center rounded-xl bg-surface-50 border-2 border-dashed border-surface-300 px-6 py-8"
-            >
-              {previewUrl ? (
-                <div className="relative w-full max-w-sm aspect-video rounded-xl overflow-hidden bg-ink-900">
-                  <img src={previewUrl} alt="Selected medical scan preview" className="w-full h-full object-contain" />
-                  <button type="button" onClick={clearFile} className="absolute top-2 right-2 p-1.5 rounded-full bg-ink-900/70 text-white" aria-label="Remove selected image">
-                    <X size={15} />
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div className="w-14 h-14 rounded-2xl bg-teal-50 border border-teal-100 flex items-center justify-center mb-4">
-                    <ImagePlus size={24} className="text-teal-600" />
-                  </div>
-                  <h2 className="text-[17px] font-bold text-ink-900">Drop your image here</h2>
-                  <p className="text-[13px] text-ink-500 mt-1">Use a clear, original scan where possible</p>
-                </>
-              )}
-              <input ref={inputRef} type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => selectFile(event.target.files[0])} />
-              {!previewUrl && <Button type="button" variant="outline" size="sm" className="mt-5" leftIcon={<Upload size={15} />} onClick={() => inputRef.current?.click()}>Choose image</Button>}
-              <p className="text-[11px] text-ink-400 mt-4">JPG, PNG, or WebP · Maximum 15 MB</p>
-            </div>
-
-            {file && <div className="mt-4 flex items-center gap-3 p-3 rounded-xl bg-teal-50 border border-teal-100">
-              <FileImage size={18} className="text-teal-600 flex-shrink-0" />
-              <div className="min-w-0 flex-1"><p className="text-[13px] font-semibold text-ink-900 truncate">{file.name}</p><p className="text-[11px] text-ink-500 mt-0.5">{(file.size / 1024 / 1024).toFixed(2)} MB ready to analyze</p></div>
-              <button type="button" onClick={clearFile} className="p-1.5 text-ink-400 hover:text-ink-900" aria-label="Remove selected image"><X size={16} /></button>
-            </div>}
-            <Button type="button" fullWidth size="lg" className="mt-5" loading={processing} onClick={handleAnalyze} leftIcon={<Scan size={17} />}>Analyze image</Button>
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+          <Card variant="bordered" padding="none" className="min-w-0 p-4 sm:p-6">
+            <UploadArea title={t('imaging.dropTitle')} accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+              formats={t('upload.imaging')} file={file} preview={previewUrl}
+              onSelect={files => selectFile(files[0])} onRemove={clearFile} busy={processing} />
+            <label className="mt-4 flex items-start gap-2.5 text-[13px] leading-5 text-ink-500">
+              <input type="checkbox" disabled={processing} checked={aiProcessingConsent} onChange={(event) => setAiProcessingConsent(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-brand-500" />
+              <span>{t('imaging.consent')}</span>
+            </label>
+            <Button type="button" fullWidth size="lg" className="mt-5" loading={processing} onClick={handleAnalyze} leftIcon={<Scan size={17} />}>{t('imaging.analyzeButton')}</Button>
           </Card>
 
-          <Card variant="ghost" className="h-fit">
-            <div className="flex items-center gap-2 mb-5"><ShieldCheck size={18} className="text-success-500" /><h2 className="text-[15px] font-bold text-ink-900">Before you upload</h2></div>
-            <div className="flex flex-col gap-4">
-              {[
-                ['Use the original scan', 'Avoid screenshots or heavily compressed images when possible.'],
-                ['Remove personal identifiers', 'Crop names, addresses, and registration numbers if you can.'],
-                ['Share symptoms separately', 'Image review does not replace the context of your symptoms.'],
-                ['Expect preliminary findings', 'The output is informational and requires professional review.'],
-              ].map(([title, description]) => <div key={title} className="flex items-start gap-3"><CheckCircle2 size={16} className="text-success-500 mt-0.5 flex-shrink-0" /><div><p className="text-[13px] font-semibold text-ink-900">{title}</p><p className="text-[12px] text-ink-500 mt-0.5 leading-relaxed">{description}</p></div></div>)}
-            </div>
-            <div className="mt-6 p-3 rounded-xl bg-white border border-surface-200 flex items-start gap-2.5"><Info size={15} className="text-brand-500 mt-0.5 flex-shrink-0" /><p className="text-[11px] text-ink-500 leading-relaxed">Seek urgent care for severe symptoms such as sudden weakness, chest pain, or difficulty breathing.</p></div>
-          </Card>
+          <AnalysisGuide title={t('imaging.beforeUpload')} items={tipsList} note={t('imaging.urgentNote')} />
         </div>
       )}
 
-      {processing && <Card variant="bordered" className="mt-6 max-w-xl mx-auto"><div className="flex items-center gap-3 mb-5"><div className="w-10 h-10 rounded-xl bg-teal-50 flex items-center justify-center"><Scan size={18} className="text-teal-600 animate-pulse" /></div><div><h2 className="text-[15px] font-bold text-ink-900">Reviewing your {modality === 'mri' ? 'MRI' : 'X-Ray'}</h2><p className="text-[12px] text-ink-500 mt-0.5">This is a simulated preliminary review.</p></div></div><ProcessingSteps steps={PROCESSING_STEPS} currentStep={currentStep} /></Card>}
-
-      {result && !processing && <div className="flex flex-col gap-6">
-        <Card variant="bordered" className="border-l-4 border-l-teal-500">
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4"><div><p className="text-[11px] font-bold uppercase tracking-widest text-teal-600">Preliminary review complete</p><h2 className="text-[18px] font-bold text-ink-900 mt-1">{result.fileName}</h2><p className="text-[12px] text-ink-500 mt-1">{result.region} · Analyzed {formatDate(result.analyzedAt)}</p></div><Badge variant={result.urgencyLevel || 'low'} dot>{((result.urgencyLevel || 'low').charAt(0).toUpperCase() + (result.urgencyLevel || 'low').slice(1))} priority</Badge></div>
-          <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-6 mt-6"><div className="aspect-video lg:aspect-square rounded-xl overflow-hidden bg-ink-900 flex items-center justify-center">{previewUrl ? <img src={previewUrl} alt="Analyzed medical scan" className="w-full h-full object-contain" /> : <FileImage size={42} className="text-ink-500" />}</div><div><p className="text-[11px] font-bold uppercase tracking-widest text-ink-400 mb-2">Summary</p><p className="text-[14px] text-ink-600 leading-relaxed">{result.summary}</p><div className="mt-5 p-3 rounded-xl bg-teal-50 border border-teal-100 flex items-start gap-2.5"><ShieldCheck size={16} className="text-teal-600 mt-0.5 flex-shrink-0" /><p className="text-[12px] text-teal-800 leading-relaxed">No high-priority finding was detected in this preliminary review. This does not rule out a condition.</p></div></div></div>
+      {processing && (
+        <Card variant="bordered" className="mt-6 max-w-xl mx-auto">
+          <div className="flex items-center gap-3 mb-5">
+            <div className="w-10 h-10 rounded-xl bg-teal-50 flex items-center justify-center"><Scan size={18} className="text-teal-600 animate-pulse" /></div>
+            <div>
+              <h2 className="text-[15px] font-bold text-ink-900">{t('imaging.reviewingTitle', { modality: t('nav.imaging') })}</h2>
+              <p className="text-[12px] text-ink-500 mt-0.5">{t('imaging.reviewingSubtitle')}</p>
+            </div>
+          </div>
+          <ProcessingSteps steps={stepsList} currentStep={currentStep} />
         </Card>
+      )}
 
-        <Card variant="default"><div className="flex items-center gap-2 mb-4"><Scan size={17} className="text-teal-600" /><h2 className="text-[16px] font-bold text-ink-900">Observed areas</h2></div><div className="divide-y divide-surface-100">{(result.findings || []).map((item) => <div key={item.label} className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6"><p className="text-[13px] font-bold text-ink-900 sm:w-40 flex-shrink-0">{item.label}</p><p className="text-[13px] text-ink-600 flex-1">{item.finding}</p><Badge variant="info" size="sm">{Math.round(item.confidence * 100)}% confidence</Badge></div>)}</div></Card>
+      {result && !processing && (
+        <div className="flex flex-col gap-6">
+          <Card variant="bordered" className="border-l-4 border-l-teal-500">
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-widest text-teal-600">{t('imaging.complete')}</p>
+                <h2 className="break-all text-[18px] font-bold text-ink-900 mt-1">{result.fileName}</h2>
+                <p className="text-[12px] text-ink-500 mt-1">{hasText(result.region) && result.region + ' · '}{t('common.analyzedOn', { date: formatDate(result.analyzedAt, i18n.language) })}</p>
+              </div>
+              <PriorityBadge value={urgencyLevel} />
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-6 mt-6">
+              <div className="aspect-video lg:aspect-square rounded-xl overflow-hidden bg-ink-900 flex items-center justify-center">
+                {previewUrl ? <img src={previewUrl} alt={t('imaging.analyzedScan')} className="w-full h-full object-contain" /> : <FileImage size={42} className="text-ink-500" />}
+              </div>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-widest text-ink-400 mb-2">{t('imaging.summaryTitle')}</p>
+                <p className="text-[14px] text-ink-600 leading-relaxed">{result.summary}</p>
+                <XRayScope result={result} />
+                <ImagingPriorityNotice urgencyLevel={urgencyLevel} />
+              </div>
+            </div>
+          </Card>
 
-        <Card variant="default" className="border-l-4 border-warning-500"><div className="flex items-center gap-2 mb-4"><AlertTriangle size={17} className="text-warning-600" /><h2 className="text-[15px] font-bold text-ink-900">Recommended follow-up</h2></div><p className="text-[13px] text-ink-600 leading-relaxed">{result.nextStep}</p></Card>
-        <Card variant="ghost" className="flex items-start gap-3"><ShieldCheck size={17} className="text-brand-500 mt-0.5 flex-shrink-0" /><p className="text-[12px] text-ink-500 leading-relaxed">{result.disclaimer}</p></Card>
-        <div className="flex flex-col sm:flex-row justify-between gap-3"><Button type="button" variant="outline" size="sm" onClick={clearFile} leftIcon={<Upload size={15} />}>Analyze another image</Button><p className="text-[11px] text-ink-400 self-center">Keep the original scan available for specialist review.</p></div>
-      </div>}
-    </div>
+          {findings.length > 0 && (
+            <Card variant="default">
+              <div className="flex items-center gap-2 mb-4">
+                <Scan size={17} className="text-teal-600" />
+                <h2 className="text-[16px] font-bold text-ink-900">{t('imaging.observedAreas')}</h2>
+              </div>
+              <div className="divide-y divide-surface-100">
+                {findings.map((item) => (
+                  <div key={item.label} className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6">
+                    <p className="text-[13px] font-bold text-ink-900 sm:w-40 flex-shrink-0">{item.label}</p>
+                    <p className="text-[13px] text-ink-600 flex-1">{item.finding}</p>
+                    <ModelScore value={item.confidence} />
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          {hasText(result.nextStep) && (
+            <Card variant="default" className="border-l-4 border-warning-500">
+              <div className="flex items-center gap-2 mb-4">
+                <AlertTriangle size={17} className="text-warning-600" />
+                <h2 className="text-[15px] font-bold text-ink-900">{t('imaging.followUp')}</h2>
+              </div>
+              <p className="text-[13px] text-ink-600 leading-relaxed">{result.nextStep}</p>
+            </Card>
+          )}
+          {hasText(result.disclaimer) && (
+            <Card variant="ghost" className="flex items-start gap-3">
+              <ShieldCheck size={17} className="text-brand-500 mt-0.5 flex-shrink-0" />
+              <p className="text-[12px] text-ink-500 leading-relaxed">{result.disclaimer}</p>
+            </Card>
+          )}
+          <div className="flex flex-col sm:flex-row justify-between gap-3">
+            <Button type="button" variant="outline" size="sm" onClick={clearFile} leftIcon={<Upload size={15} />}>{t('imaging.analyzeAnother')}</Button>
+            <p className="text-[11px] text-ink-400 self-center">{t('imaging.keepOriginal')}</p>
+          </div>
+        </div>
+      )}
+    </>
   )
 }

@@ -47,35 +47,3 @@ export default function Card({
     </div>
   )
 }
-
-export function CardHeader({ children, className = '' }) {
-  return (
-    <div className={`mb-4 ${className}`}>
-      {children}
-    </div>
-  )
-}
-
-export function CardTitle({ children, className = '' }) {
-  return (
-    <h3 className={`text-[16px] font-bold text-ink-900 ${className}`}>
-      {children}
-    </h3>
-  )
-}
-
-export function CardDescription({ children, className = '' }) {
-  return (
-    <p className={`text-[13px] text-ink-500 mt-0.5 ${className}`}>
-      {children}
-    </p>
-  )
-}
-
-export function CardFooter({ children, className = '' }) {
-  return (
-    <div className={`mt-4 pt-4 border-t border-surface-200 ${className}`}>
-      {children}
-    </div>
-  )
-}

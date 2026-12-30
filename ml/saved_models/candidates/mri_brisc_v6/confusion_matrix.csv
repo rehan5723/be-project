@@ -1,0 +1,5 @@
+actual/predicted,glioma,meningioma,pituitary,noTumour
+glioma,184,42,2,0
+meningioma,20,193,14,49
+pituitary,4,11,232,0
+noTumour,0,1,0,128

@@ -6,10 +6,11 @@
 # ── Web framework ──────────────────────────────────────────────────────────
 flask==3.0.3
 flask-cors==4.0.1
+gunicorn==26.2.0          # Production WSGI server for Linux containers
 
 # ── Numerical / ML ──────────────────────────────────────────────────────────
 numpy==1.26.4
-scikit-learn==1.4.2
+scikit-learn==1.9.0
 joblib==1.4.2              # model serialization for sklearn
 matplotlib==3.8.4
 

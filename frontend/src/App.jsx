@@ -2,8 +2,9 @@ import React from 'react'
 import { createBrowserRouter, RouterProvider, Navigate } from 'react-router-dom'
 
 // Context providers
-import { AuthProvider }               from './context/AuthContext'
+import { AuthProvider, useAuth }      from './context/AuthContext'
 import { ToastProvider }              from './components/common/Toast'
+import { ProtectedRoute, ProfileCompletionGate } from './components/common/ProtectedRoute'
 
 // Public pages
 import Landing        from './pages/Landing'
@@ -18,13 +19,19 @@ import AppShell from './layouts/AppShell'
 // Protected pages
 import Dashboard       from './pages/Dashboard'
 import MedicalReports  from './pages/MedicalReports'
-import Imaging         from './pages/Imaging'
+import Imaging, { ImagingPage } from './pages/Imaging'
+import BrainMRI        from './pages/BrainMRI'
 import Dermatology     from './pages/Dermatology'
 import GovernmentSchemes from './pages/GovernmentSchemes'
 import HistoryPage     from './pages/History'
 import AnalysisDetails from './pages/AnalysisDetails'
 import Profile         from './pages/Profile'
 import Settings        from './pages/Settings'
+
+function AccountScopedAppShell() {
+  const { user } = useAuth()
+  return <AppShell key={user?.id || 'no-user'} />
+}
 
 const router = createBrowserRouter(
   [
@@ -54,42 +61,28 @@ const router = createBrowserRouter(
 
     /* ── App pages ───────────────────────────────────── */
     {
-      element: <AppShell />,
+      element: <ProtectedRoute />,
       children: [
-            { path: '/dashboard', element: <Dashboard /> },
-
+        {
+          element: <ProfileCompletionGate />,
+          children: [
             {
-              path: '/medical-reports',
-              element: <MedicalReports />,
+              element: <AccountScopedAppShell />,
+              children: [
+                { path: '/dashboard', element: <Dashboard /> },
+                { path: '/medical-reports', element: <MedicalReports /> },
+                { path: '/imaging', element: <ImagingPage><Imaging /></ImagingPage> },
+                { path: '/brain-mri', element: <ImagingPage mri><BrainMRI /></ImagingPage> },
+                { path: '/dermatology', element: <Dermatology /> },
+                { path: '/government-schemes', element: <GovernmentSchemes /> },
+                { path: '/history', element: <HistoryPage /> },
+                { path: '/analysis/:id', element: <AnalysisDetails /> },
+                { path: '/profile', element: <Profile /> },
+                { path: '/settings', element: <Settings /> },
+              ],
             },
-            {
-              path: '/imaging',
-              element: <Imaging />,
-            },
-            {
-              path: '/dermatology',
-              element: <Dermatology />,
-            },
-            {
-              path: '/government-schemes',
-              element: <GovernmentSchemes />,
-            },
-            {
-              path: '/history',
-              element: <HistoryPage />,
-            },
-            {
-              path: '/analysis/:id',
-              element: <AnalysisDetails />,
-            },
-            {
-              path: '/profile',
-              element: <Profile />,
-            },
-            {
-              path: '/settings',
-              element: <Settings />,
-            },
+          ],
+        },
       ],
     },
 
@@ -108,7 +101,7 @@ export default function App() {
   return (
     <AuthProvider>
       <ToastProvider>
-        <RouterProvider router={router} />
+        <RouterProvider router={router} future={{ v7_startTransition: true }} />
       </ToastProvider>
     </AuthProvider>
   )

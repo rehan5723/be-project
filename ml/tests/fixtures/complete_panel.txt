@@ -1,0 +1,25 @@
+Hemoglobin 14.5 g/dL 12-17
+RBC 4.7 million/uL 4-6
+WBC 7.2 10^3/uL 4-11
+Platelets 250 10^9/L 150-450
+Glucose 90 mg/dL 70-100
+Creatinine 0.9 mg/dL 0.6-1.2
+Urea 14 mg/dL 7-20
+Sodium 140 mEq/L 136-145
+Potassium 4.1 mmol/L 3.5-5
+Total Cholesterol 180 mg/dL <200
+Triglycerides 120 mg/dL <150
+HbA1c 5.4 % 4-5.7
+MCV 88 fL 80-100
+MCHC 33 g/dL 31-37
+MCH 29 pg 27-32
+Neutrophils 55 % 50-70
+Lymphocytes 35 % 20-40
+Monocytes 5 % 2-8
+Eosinophils 4 % 1-4
+Basophils 1 % 0-1
+ALT 25 U/L 7-56
+AST 24 U/L 10-40
+Bilirubin 0.8 mg/dL 0.1-1.2
+Uric Acid 5.1 mg/dL 2.4-7
+TSH 2.2 µIU/mL 0.4-4

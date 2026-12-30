@@ -1,3 +1,6 @@
+import i18n from '../i18n'
+import en from '../locales/en.json'
+
 /**
  * api.js — Swasthya Setu API service layer.
  *
@@ -5,8 +8,12 @@
  * Keeps HTTP details out of page components.
  */
 
+// Only localize known validation errors. Preserve unrecognized server messages.
+const errorKeys = new Map(Object.entries(en.errors).map(([key, message]) => [message, key]))
+
 async function request(path, options = {}) {
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
+  const { headers: requestHeaders = {}, ...fetchOptions } = options
   let token
   try {
     const session = JSON.parse(localStorage.getItem('swasthya_setu_session') || 'null')
@@ -16,11 +23,22 @@ async function request(path, options = {}) {
   }
   const authHeaders = token ? { Authorization: `Bearer ${token}` } : {}
   const response = await fetch(`/api${path}`, {
-    headers: isFormData ? { ...authHeaders, ...(options.headers || {}) } : { 'Content-Type': 'application/json', ...authHeaders, ...(options.headers || {}) },
-    ...options,
+    ...fetchOptions,
+    headers: isFormData
+      ? { ...requestHeaders, ...authHeaders }
+      : { 'Content-Type': 'application/json', ...requestHeaders, ...authHeaders },
+  }).catch((error) => {
+    if (error instanceof TypeError) throw new Error(i18n.t('errors.network'))
+    throw error
   })
   const payload = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(payload.message || 'The request could not be completed.')
+  if (!response.ok) {
+    const key = errorKeys.get(payload.message)
+    const error = new Error(key ? i18n.t(`errors.${key}`) : payload.message || i18n.t('errors.request'))
+    error.status = response.status
+    error.code = payload.code
+    throw error
+  }
   return payload
 }
 
@@ -28,6 +46,10 @@ async function request(path, options = {}) {
 
 export async function loginUser({ identifier, country, password }) {
   return request('/auth/login', { method: 'POST', body: JSON.stringify({ identifier, country, password }) })
+}
+
+export function logoutUser() {
+  return request('/auth/logout', { method: 'POST', keepalive: true, signal: AbortSignal.timeout(10000) })
 }
 
 export async function registerUser({ name, email, mobile, country, password }) {
@@ -40,10 +62,6 @@ export async function requestPasswordReset(email) {
 
 export async function resetPassword({ token, password }) {
   return request('/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, password }) })
-}
-
-export async function logoutUser() {
-  return { success: true }
 }
 
 /* ── User Profile ────────────────────────────────────── */
@@ -62,29 +80,30 @@ export async function updateUserProfile(updates) {
  * @param {File} file - The uploaded report file
  * @returns {Promise<object>} Analysis result
  */
-export async function analyzeMedicalReport(file) {
+export async function analyzeMedicalReport(file, patientInfo) {
   const body = new FormData()
   body.append('file', file)
+  body.append('aiProcessingConsent', String(Boolean(patientInfo.aiProcessingConsent)))
   return request('/analysis/report', { method: 'POST', body })
 }
 
 /* ── Imaging Analysis ────────────────────────────────── */
 
 /**
- * @param {File} file - Uploaded X-ray or MRI image
- * @param {'xray'|'mri'} type - Imaging modality
+ * @param {File} file - Uploaded chest X-ray image
  */
-export async function analyzeXRay(file) {
+export async function analyzeBrainMRI(file, consent) {
+  const body = new FormData()
+  body.append('file', file)
+  body.append('aiProcessingConsent', String(Boolean(consent)))
+  return request('/analysis/mri', { method: 'POST', body })
+}
+
+export async function analyzeXRay(file, aiProcessingConsent) {
   const body = new FormData()
   body.append('file', file)
   body.append('type', 'xray')
-  return request('/analysis/imaging', { method: 'POST', body })
-}
-
-export async function analyzeMRI(file) {
-  const body = new FormData()
-  body.append('file', file)
-  body.append('type', 'mri')
+  body.append('aiProcessingConsent', String(Boolean(aiProcessingConsent)))
   return request('/analysis/imaging', { method: 'POST', body })
 }
 
@@ -93,18 +112,19 @@ export async function analyzeMRI(file) {
 /**
  * @param {File} image - Uploaded skin image
  */
-export async function analyzeDermatologyImage(image) {
+export async function analyzeDermatologyImage(image, aiProcessingConsent) {
   const body = new FormData()
   body.append('file', image)
   body.append('method', 'image')
+  body.append('aiProcessingConsent', String(Boolean(aiProcessingConsent)))
   return request('/analysis/dermatology', { method: 'POST', body })
 }
 
 /**
  * @param {string} symptoms - Text description of symptoms
  */
-export async function analyzeDermatologySymptoms(symptoms) {
-  return request('/analysis/dermatology', { method: 'POST', body: JSON.stringify({ symptoms, method: 'symptoms' }) })
+export async function analyzeDermatologySymptoms(symptoms, aiProcessingConsent) {
+  return request('/analysis/dermatology', { method: 'POST', body: JSON.stringify({ symptoms, method: 'symptoms', aiProcessingConsent: Boolean(aiProcessingConsent) }) })
 }
 
 /* ── Government Schemes ──────────────────────────────── */
@@ -125,4 +145,8 @@ export async function getAnalysisHistory() {
 
 export async function getAnalysisById(id) {
   return request(`/analysis/${encodeURIComponent(id)}`)
+}
+
+export async function deleteAnalysisById(id) {
+  return request(`/analysis/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }

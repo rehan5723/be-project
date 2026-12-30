@@ -28,13 +28,14 @@ Patients often receive blood/lab reports, X-ray/MRI scans, or skin-condition fee
 
 ## Key Features
 
-- **Authentication & Security:** Email/mobile registration and login with `bcryptjs` password hashing, 7-day JWT sessions, and password-reset links via Brevo HTTP API.
-- **Medical Report Analysis (`/medical-reports`):** Upload PDF or image (JPG/PNG) lab reports; extracts parameters, compares reference ranges, and summarizes urgency.
-- **X-Ray / MRI Analysis (`/imaging`):** Upload medical scans for preliminary observations, confidence scores, and follow-up advice.
-- **Dermatology Analysis (`/dermatology`):** Upload a skin photo **or** describe symptoms in text to view possible conditions, precautions, things to avoid, and urgent warning signs.
+- **Authentication & Security:** Email/mobile registration and login with `bcryptjs` password hashing, 7-day JWT sessions, owner-scoped record access, and password-reset links via Brevo HTTP API.
+- **Medical Report Analysis (`/medical-reports`)** uses local PDF extraction and OCR, unit checks, printed or applicable profile-based reference ranges and rule-based suggestions in English and Hindi. Partial and complete reports follow the same workflow.
+- **X-Ray / MRI Analysis (`/imaging`):** Upload medical scans for preliminary observations, confidence scores, and follow-up advice. Image uploads are checked with Groq Vision to confirm the requested modality before local or AI analysis; mismatches and uncertain checks are rejected.
+- **Dermatology Analysis (`/dermatology`):** Upload a skin photo **or** describe symptoms in text to view possible conditions, precautions, things to avoid, and urgent warning signs. Image uploads are checked with Groq Vision to confirm they are skin photos before analysis.
 - **Government Healthcare Schemes (`/government-schemes`):** Browse and filter central and state-specific healthcare support programmes.
-- **History & Profile (`/history`, `/analysis/:id`, `/profile`):** View past analyses stored in PostgreSQL `JSONB` and manage personal/health details.
-- **Graceful Fallbacks:** Runs with in-memory demo data if `DATABASE_URL` is unset, and falls back to Groq or a safe development baseline if local ML is unavailable.
+- **History & Profile (`/history`, `/analysis/:id`, `/profile`):** View and delete only your own PostgreSQL `JSONB` analyses and update your own health profile. Original uploads are temporary and removed after processing.
+- **Patient Profile Onboarding:** New and incomplete accounts must complete their name, date of birth, and an explicit biological-sex choice (including unknown/prefer-not-to-say) before using authenticated app features. Height, weight, blood group, conditions, medications, allergies, and pregnancy status remain optional; demographic values are used for backend reference-range interpretation, not sent to AI providers.
+- **Graceful Fallbacks:** In-memory development mode still verifies JWTs and isolates each account's profile and analysis history. Production requires PostgreSQL, a JWT secret, and an ML API key whenever the Flask service is configured.
 
 ---
 
@@ -44,7 +45,7 @@ Patients often receive blood/lab reports, X-ray/MRI scans, or skin-condition fee
 | :--- | :--- |
 | **Frontend** | React 18, Vite 5, React Router v6, Tailwind CSS 3, Lucide React |
 | **Backend** | Node.js, Express 4, `multer`, `bcryptjs`, `jsonwebtoken`, `pg`, `pdf-parse`, `groq-sdk`, `cors`, `dotenv` |
-| **Database** | PostgreSQL (`JSONB` + relational foreign keys) |
+| **Database** | PostgreSQL (`JSONB` + relational foreign keys, including required analysis ownership) |
 | **Email** | Brevo v3 SMTP HTTP API (`backend/src/email.js`) |
 | **ML Microservice** | Python, Flask 3, PyTorch 2.3.1 (CPU), TorchVision 0.18.1, scikit-learn 1.4.2, `joblib`, PyMuPDF (`fitz`), `pytesseract`, Pillow |
 | **External AI Fallback** | Groq Cloud API (`openai/gpt-oss-120b` for text, `qwen/qwen3.8-27b` for vision) |
@@ -62,12 +63,13 @@ flowchart TD
     Backend -->|"1. POST /analyze (if ML_API_URL set)"| ML["Python Flask ML Service (:5001)"]
 
     subgraph ML_Models ["Custom-Trained Models (ml/saved_models)"]
-        M1["report_classifier.pkl (RF + GB + Calibration)"]
         M2["xray_efficientnet.pth (EfficientNet-B0)"]
         M3["derm_resnet.pth (ResNet-50)"]
     end
 
-    ML --> ML_Models
+    ML -->|Reports| R["PDF and OCR extraction, unit and reference checks"]
+    R --> Backend
+    ML -->|Imaging and dermatology| ML_Models
     Backend -->|"2. Fallback if ML unavailable / HTTP 503"| Groq["Groq Cloud API (GPT-OSS-120B / Qwen3.8-27B)"]
     Backend -->|"3. Fallback if GROQ_API_KEY unset"| Demo["Development Baseline JSON"]
 ```
@@ -82,7 +84,7 @@ All trained weights are stored in `ml/saved_models/` and tracked with **Git LFS*
 
 | Model | Weight File | Architecture / Algorithm | Dataset & Split | Verified Test Metrics |
 | :--- | :--- | :--- | :--- | :--- |
-| **Medical Report Classifier** | `ml/saved_models/report_classifier.pkl` | `StandardScaler` + `VotingClassifier(RandomForest + GradientBoosting, soft)` + `CalibratedClassifierCV` | Synthetic lab data (`train_report.py`): 8,000 samples, 25 features (6,400 train / 1,600 test) | **Accuracy:** `98.13%` (`0.98125`), **ROC-AUC:** `0.9984` |
+| **Report classifier (offline research only)** | `ml/saved_models/report_classifier.pkl` | `StandardScaler` + `VotingClassifier(RandomForest + GradientBoosting, soft)` + `CalibratedClassifierCV` | Synthetic lab data (`train_report.py`): 8,000 samples, 25 features (6,400 train / 1,600 test) | **Accuracy:** `98.13%` (`0.98125`), **ROC-AUC:** `0.9984` |
 | **X-Ray Classifier** | `ml/saved_models/xray_efficientnet.pth` | Frozen ImageNet `EfficientNet-B0` + `Dropout(0.3)` + `Linear(1280 → 2)` | Kaggle Chest X-Ray (`--mode kaggle`, `train_imaging.py`): `Normal` vs `Pneumonia` | **Accuracy:** `85.42%` (`0.8542`, 30 epochs) |
 | **Dermatology Classifier** | `ml/saved_models/derm_resnet.pth` | Frozen ImageNet `ResNet-50` + `Dropout(0.4)` + `Linear(2048 → 7)` | ISIC 2018 / HAM10000 (`--mode isic`, `train_dermatology.py`): 7 skin lesion classes | **Accuracy:** `69.51%` (`0.6951`, 30 epochs) |
 
@@ -90,7 +92,7 @@ All trained weights are stored in `ml/saved_models/` and tracked with **Git LFS*
 
 ### Dataset Sources (For Re-Training)
 Raw datasets are excluded from Git (`ml/training/data/`). To re-train from scratch:
-- **Medical Reports:** Generated automatically by `ml/training/train_report.py`.
+- **Experimental report classifier:** Generated offline by `ml/training/train_report.py`.
 - **Chest X-Ray:** Kaggle Chest X-Ray Pneumonia (`paultimothymooney/chest-xray-pneumonia`) → extract to `ml/training/data/chest_xray/`.
 - **Dermatology:** ISIC 2018 / HAM10000 (`HAM10000_metadata.csv` + image parts) → extract to `ml/training/data/isic2018/`.
 
@@ -133,7 +135,7 @@ SwasthaSetu/
 - **Node.js** 18+ and **npm**
 - **Python** 3.10+
 - **Git LFS** (`git lfs install` — required so `.pkl` and `.pth` model weights download after cloning)
-- **PostgreSQL** 15+ *(optional — backend falls back to in-memory mode if `DATABASE_URL` is omitted)*
+- **PostgreSQL** 15+ *(required in production; optional isolated in-memory mode for local development)*
 - **Tesseract OCR** *(optional — needed by `pytesseract` in `ml/` for image-based lab report OCR)*
 
 ### 1. Clone the Repository (with Git LFS)
@@ -143,8 +145,8 @@ git clone https://github.com/rehan5723/Swastha-Setu.git
 cd Swastha-Setu
 ```
 
-### 2. PostgreSQL Database Setup (Optional)
-Create a database named `swasthasetu`, apply the schema, and seed the government schemes:
+### 2. PostgreSQL Database Setup
+Create a database named `swasthasetu`, apply the idempotent schema/migrations, and seed the government schemes:
 ```bash
 psql -U postgres -c "CREATE DATABASE swasthasetu;"
 psql -U postgres -d swasthasetu -f backend/schema.sql
@@ -153,9 +155,11 @@ psql -U postgres -d swasthasetu -f backend/schema.sql
 ### 3. Environment Configuration
 Copy the example environment files and fill in your credentials:
 - **Backend:** copy `backend/.env.example` → `backend/.env`
-  - Set `DATABASE_URL`, `JWT_SECRET`, `ML_API_URL=http://localhost:5001/analyze`, and optionally `GROQ_API_KEY` and `BREVO_API_KEY` / `EMAIL_FROM`.
+  - Set `DATABASE_URL`, a strong `JWT_SECRET`, `ML_API_URL=http://localhost:5001/analyze`, and the same `ML_API_KEY` configured for Flask. Optionally set `GROQ_API_KEY` and `BREVO_API_KEY` / `EMAIL_FROM`.
 - **ML Service:** copy `ml/.env.example` → `ml/.env`
-  - Defaults to `ML_PORT=5001` and `ML_DEVICE=cpu`.
+  - Set the same `ML_API_KEY` used by the backend; defaults to `ML_PORT=5001` and `ML_DEVICE=cpu`.
+
+The schema creates `analyses.user_id` as required for new databases. For existing databases it adds an idempotent, non-destructive `NOT VALID` ownership constraint: legacy rows with unknown owners remain inaccessible through the API and are not deleted automatically. They must be reviewed and assigned an owner through an authorized data-recovery process before any migration can validate that constraint.
 
 ### 4. Install & Run All Services
 
@@ -193,7 +197,7 @@ Open `http://localhost:3000` in your browser.
 
 ### Limitations
 - **Not a diagnostic medical device:** Provides preliminary AI-assisted guidance only.
-- **Synthetic report training:** `report_classifier.pkl` is trained on synthetic data derived from clinical reference ranges; messy multi-column PDFs rely on the Groq fallback.
+- **Report limitations** include ambiguous layouts and OCR errors. Review extracted results against the original. The synthetic classifier runs only in offline research.
 - **Scoped imaging:** `xray_efficientnet.pth` only classifies chest X-rays (`Normal` vs `Pneumonia`).
 - **Dermatology domain shift:** Trained on clinical dermoscopy images (HAM10000) rather than smartphone camera photos, with a 58× class imbalance.
 

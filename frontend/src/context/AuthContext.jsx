@@ -1,5 +1,6 @@
+import i18n from '../i18n'
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react'
-import { loginUser, registerUser, requestPasswordReset } from '../services/api'
+import { loginUser, logoutUser, registerUser, requestPasswordReset } from '../services/api'
 
 /**
  * AuthContext — mock authentication state management.
@@ -40,9 +41,18 @@ export function AuthProvider({ children }) {
 
   const isAuthenticated = Boolean(user)
 
+  useEffect(() => {
+    function syncSession(event) {
+      if (event.key === SESSION_KEY) setUser(loadSession())
+    }
+
+    window.addEventListener('storage', syncSession)
+    return () => window.removeEventListener('storage', syncSession)
+  }, [])
+
   const login = useCallback(async ({ identifier, country, password }) => {
     if (!identifier?.trim() || !password?.trim()) {
-      throw new Error('Please enter your mobile number or email and password.')
+      throw new Error(i18n.t('auth.credentials'))
     }
 
     setLoading(true)
@@ -59,7 +69,7 @@ export function AuthProvider({ children }) {
 
   const register = useCallback(async ({ name, email, mobile, country, password }) => {
     if (!name?.trim() || !email?.trim() || !mobile?.trim() || !password) {
-      throw new Error('All fields are required.')
+      throw new Error(i18n.t('auth.required'))
     }
 
     setLoading(true)
@@ -75,14 +85,17 @@ export function AuthProvider({ children }) {
   }, [])
 
   const forgotPassword = useCallback(async ({ email }) => {
-    if (!email?.trim()) throw new Error('Please enter your email address.')
+    if (!email?.trim()) throw new Error(i18n.t('auth.enterEmail'))
     return requestPasswordReset(email.trim())
   }, [])
 
   // ── Logout ──────────────────────────────────────────────
   const logout = useCallback(() => {
+    // Start the authenticated request before clearing this browser's credentials.
+    const pending = logoutUser()
     setUser(null)
     clearSession()
+    return pending
   }, [])
 
   return (
