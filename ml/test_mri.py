@@ -6,6 +6,8 @@ import hmac
 import io
 import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from PIL import Image
@@ -25,10 +27,50 @@ def image_bytes(fmt="PNG"):
 class BrainMRITest(unittest.TestCase):
     def setUp(self):
         self.config = Config()
+        self.config.MRI_ENABLED = False
         self.config.API_KEY = "test-mri-key"
         self.client = create_app(self.config).test_client()
         self.headers = {"Authorization": "Bearer test-mri-key"}
         self.enterContext(patch.object(registry, "_cache", {}))
+
+    def test_startup_verifies_mri_once_before_health_probes(self):
+        self.config.MRI_ENABLED = True
+        self.config.HEALTH_API_KEY = self.config.API_KEY
+        def load(config):
+            registry._cache["brain_mri"] = ("version", Mock())
+            return registry._cache["brain_mri"][1]
+
+        with patch.object(self.config, "model_ready", return_value=True), \
+                patch.object(registry, "get_mri_model", side_effect=load) as loader:
+            client = create_app(self.config).test_client()
+            loader.assert_called_once_with(self.config)
+            for route in ("/health", "/ml/status", "/internal/health"):
+                body = client.get(route, headers=self.headers).get_json()
+                self.assertEqual(body["models"]["brain_mri"], "ready")
+                self.assertTrue(body["fully_operational"])
+            loader.assert_called_once()
+
+    def test_disabled_and_missing_mri_skip_startup_load(self):
+        with patch.object(registry, "get_mri_model") as loader:
+            disabled = create_app(self.config).test_client()
+            self.assertNotIn("brain_mri", disabled.get("/health").json["models"])
+            self.config.MRI_ENABLED = True
+            with patch.object(self.config, "model_ready", return_value=False):
+                missing = create_app(self.config).test_client().get("/health").json
+                self.assertEqual(missing["models"]["brain_mri"], "not_trained")
+                self.assertFalse(missing["fully_operational"])
+            loader.assert_not_called()
+
+    def test_invalid_mri_metadata_fails_readiness(self):
+        self.config.MRI_ENABLED = True
+        with TemporaryDirectory() as directory:
+            self.config.MRI_MODEL_PATH = Path(directory) / "model.pth"
+            self.config.MRI_MODEL_PATH.touch()
+            self.config.MRI_META_PATH = Path(directory) / "metadata.json"
+            self.config.MRI_META_PATH.write_text("{}", encoding="utf-8")
+            body = create_app(self.config).test_client().get("/health").json
+            self.assertEqual(body["models"]["brain_mri"], "load_failed")
+            self.assertFalse(body["fully_operational"])
 
     def payload(self, content=None, mime="image/png", signed_task="brain_mri"):
         if content is None:

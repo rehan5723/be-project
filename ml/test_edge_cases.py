@@ -51,7 +51,10 @@ class MLEdgeCasesTestCase(unittest.TestCase):
         from unittest.mock import patch
         from models import registry
 
-        with patch.object(registry, "_cache", {}):
+        # Evict only the models being exercised. An enabled MRI demo must
+        # retain its verified startup bundle for the overall readiness check.
+        retained = {k: v for k, v in registry._cache.items() if k not in ("imaging", "dermatology")}
+        with patch.object(registry, "_cache", retained):
             for key, loader, getter in (
                 ("imaging", "_load_torch_model", registry.get_imaging_model),
                 ("dermatology", "_load_torch_model", registry.get_dermatology_model),
@@ -147,6 +150,28 @@ class MLEdgeCasesTestCase(unittest.TestCase):
         res = self.client.post("/analyze", json=payload)
         self.assertEqual(res.status_code, 422)
         self.assertEqual(res.get_json()["code"], "REPORT_TEXT_UNREADABLE")
+
+    def test_dermatology_concurrent_first_load_uses_one_checkpoint(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from unittest.mock import patch
+        from models import registry, architectures
+
+        gate = Barrier(4)
+        model = object()
+
+        def request_model():
+            gate.wait(timeout=5)
+            return registry.get_dermatology_model(Config())
+
+        with patch.object(registry, "_cache", {}), \
+                patch.object(architectures, "build_resnet", return_value=model) as build, \
+                patch.object(registry, "_load_torch_model", side_effect=lambda path, factory, device: factory()) as load:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                calls = [pool.submit(request_model) for _ in range(4)]
+                self.assertTrue(all(call.result() is model for call in calls))
+            load.assert_called_once()
+            build.assert_called_once_with(num_classes=len(Config.DERM_LABELS), pretrained=False)
 
     def test_dermatology_valid_image_returns_non_diagnostic_classes(self):
         img = Image.new("RGB", (224, 224), color=(180, 110, 90))

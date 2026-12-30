@@ -123,7 +123,17 @@ test('image analysis verifies modality before continuing and fails closed when v
     await verifyImageModality(file, 'xray', visionResult('chest_xray'))
     const verified = await verifyImageModality(file, 'mri', visionResult('mri_scan', 0.96, 'brain'))
     assert.equal(verified.anatomy, 'brain')
-    await verifyImageModality(file, 'dermatology', visionResult('skin_photo'))
+    const skinClient = visionResult('skin_photo')
+    const create = skinClient.chat.completions.create
+    skinClient.chat.completions.create = (payload, options) => {
+      assert.equal(payload.reasoning_effort, 'none')
+      assert.equal(payload.response_format.type, 'json_object')
+      assert.equal(payload.max_tokens, 128)
+      assert.equal(options.maxRetries, 1)
+      assert.equal(options.signal.aborted, false)
+      return create()
+    }
+    await verifyImageModality(file, 'dermatology', skinClient)
     await assert.rejects(
       verifyImageModality(file, 'xray', visionResult('skin_photo')),
       (error) => error.statusCode === 422,

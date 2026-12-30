@@ -90,8 +90,12 @@ function parseJSON(raw) {
 }
 
 /** Call Groq chat completions and parse the JSON response */
-async function groqJSON(groq, model, messages) {
-  const completion = await groq.chat.completions.create({ model, messages, temperature: 0.2, max_tokens: 2048 })
+async function groqJSON(groq, model, messages, skinVerification = false) {
+  const completion = await groq.chat.completions.create({
+    model, messages, temperature: 0.2, max_tokens: skinVerification ? 128 : 2048,
+    ...(skinVerification ? { reasoning_effort: 'none', response_format: { type: 'json_object' } } : {}),
+  // Allow one transient failure without restarting a full timeout per retry.
+  }, skinVerification ? { maxRetries: 1, signal: AbortSignal.timeout(groq.timeout || 60_000) } : undefined)
   const raw = completion.choices?.[0]?.message?.content || '{}'
   return parseJSON(raw)
 }
@@ -214,7 +218,7 @@ Use "other" for any image that is not a chest X-ray, MRI scan, or close-up skin 
         { type: 'text', text: verificationPrompt },
         { type: 'image_url', image_url: { url: `data:${verifiedImage.mime};base64,${verifiedImage.base64}` } },
       ],
-    }])
+    }], expectedType === 'dermatology')
   } catch {
     console.error('[image modality] Vision verification failed.')
     throw new ModalityValidationError('The image type could not be verified right now. Please try again later.', 503)

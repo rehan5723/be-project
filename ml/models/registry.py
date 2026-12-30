@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 _cache: Dict[str, Any] = {}
 _mri_lock = Lock()
+_dermatology_lock = Lock()
 
 
 def _load_sklearn_model(path: Path) -> Optional[Any]:
@@ -162,14 +163,21 @@ def get_mri_model(config):
 def get_dermatology_model(config) -> Optional[Any]:
     """Return the cached ResNet skin-classification model, loading if needed."""
     key = "dermatology"
-    if _cache.get(key) is None:
+    if _cache.get(key) is not None:
+        return _cache[key]
+    with _dermatology_lock:
+        if _cache.get(key) is not None:
+            return _cache[key]
         if not config.model_ready(key):
             logger.info("Dermatology model not found at %s — returning None", config.DERM_MODEL_PATH)
             return None
-        from models.architectures import build_resnet
+        def build_checkpoint_model():
+            from models.architectures import build_resnet
+            return build_resnet(num_classes=len(config.DERM_LABELS), pretrained=False)
+
         _cache[key] = _load_torch_model(
             config.DERM_MODEL_PATH,
-            lambda: build_resnet(num_classes=len(config.DERM_LABELS)),
+            build_checkpoint_model,
             device=config.DEVICE,
         )
     return _cache.get(key)

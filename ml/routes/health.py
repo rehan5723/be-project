@@ -3,11 +3,9 @@ import os
 import time
 
 from flask import Blueprint, current_app, jsonify
-from config import Config
 from models.registry import model_status
 
 health_bp = Blueprint("health", __name__)
-_cfg = Config()
 
 
 def _model_metadata(config):
@@ -29,7 +27,7 @@ def _model_metadata(config):
 @health_bp.route("/health", methods=["GET"])
 @health_bp.route("/ml/status", methods=["GET"])
 def health():
-    status = model_status(_cfg)
+    status = model_status(current_app.config["ML_CONFIG"])
     return jsonify({
         "status": "ok",
         "service": "SwasthaSetu ML Microservice",

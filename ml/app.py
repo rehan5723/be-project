@@ -186,6 +186,14 @@ def create_app(config: Config | None = None) -> Flask:
         logger.exception("Unhandled exception while processing an analysis request.")
         return jsonify({"error": "Internal ML service error"}), 500
 
+    # Verify the checkpoint before the first health probe, outside the
+    # analysis deadline. The registry caches only a validated model bundle.
+    if service_config.MRI_ENABLED and service_config.model_ready("brain_mri"):
+        from models.registry import get_mri_model
+        started = time.monotonic()
+        ready = get_mri_model(service_config) is not None
+        logger.info("[brain_mri] startup model ready=%s elapsed=%.1fms",
+                    ready, (time.monotonic() - started) * 1000)
     return app
 
 
@@ -279,6 +287,17 @@ def _check_processing_budget() -> float:
 # ── Entrypoint ────────────────────────────────────────────────────────────────
 
 app = create_app()
+
+# Pay the cold PyTorch/torchvision import and checkpoint cost once per serving
+# process, outside the request deadline. Skip the development reloader parent.
+if Config.DERM_MODEL_PATH.is_file() and (
+    not Config.DEBUG or os.environ.get("WERKZEUG_RUN_MAIN") == "true"
+):
+    from models.registry import get_dermatology_model
+    started = time.monotonic()
+    ready = get_dermatology_model(app.config["ML_CONFIG"]) is not None
+    logger.info("[dermatology] startup model ready=%s elapsed=%.1fms",
+                ready, (time.monotonic() - started) * 1000)
 
 if __name__ == "__main__":
     cfg = Config()

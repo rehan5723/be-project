@@ -36,7 +36,7 @@ def build_efficientnet(num_classes: int = 2) -> nn.Module:
         raise
 
 
-def build_resnet(num_classes: int = 7) -> nn.Module:
+def build_resnet(num_classes: int = 7, *, pretrained: bool = True) -> nn.Module:
     """
     ResNet-50 with a custom classification head.
     Used for dermatology skin condition classification.
@@ -48,7 +48,8 @@ def build_resnet(num_classes: int = 7) -> nn.Module:
     """
     try:
         from torchvision.models import resnet50, ResNet50_Weights
-        model = resnet50(weights=ResNet50_Weights.DEFAULT)
+        # A full application checkpoint already supplies the backbone.
+        model = resnet50(weights=ResNet50_Weights.DEFAULT if pretrained else None)
         in_features = model.fc.in_features
         model.fc = nn.Sequential(
             nn.Dropout(p=0.4),

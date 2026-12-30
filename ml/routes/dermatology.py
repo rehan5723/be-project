@@ -12,6 +12,7 @@ Supports two sub-methods:
 """
 
 import logging
+from time import perf_counter
 from typing import Optional
 
 from flask import Blueprint
@@ -55,15 +56,20 @@ def run_dermatology_analysis(data: dict) -> Optional[dict]:
     if not isinstance(file_payload, dict):
         raise ServiceRequestError(400, "UPLOAD_REQUIRED", "A skin image is required for image analysis.")
 
-    pil_img, _   = decode_image(file_payload, target_size=(_cfg.IMAGE_SIZE, _cfg.IMAGE_SIZE))
+    started = perf_counter()
+    pil_img, _ = decode_image(file_payload, target_size=(_cfg.IMAGE_SIZE, _cfg.IMAGE_SIZE))
     if pil_img is None:
         raise ServiceRequestError(400, "UPLOAD_INVALID", "The uploaded image is damaged or unreadable.")
 
-    tensor = image_to_tensor(pil_img, target_size=_cfg.IMAGE_SIZE)
+    decoded = perf_counter()
+    with pil_img:
+        tensor = image_to_tensor(pil_img, target_size=_cfg.IMAGE_SIZE)
     if tensor is None:
         raise ServiceRequestError(503, "IMAGE_ANALYSIS_UNAVAILABLE", "The image analysis model is unavailable.")
 
+    transformed = perf_counter()
     model = get_dermatology_model(_cfg)
+    loaded = perf_counter()
     if model is None:
         logger.info("[dermatology] Model not ready — signalling Groq fallback")
         return None
@@ -72,9 +78,12 @@ def run_dermatology_analysis(data: dict) -> Optional[dict]:
         import torch
         import torch.nn.functional as F
 
-        with torch.no_grad():
+        with torch.inference_mode():
             logits = model(tensor)
             proba  = F.softmax(logits, dim=1)[0].tolist()
+        logger.info("[dermatology] decode=%.1fms transform=%.1fms model_lookup=%.1fms inference=%.1fms",
+                    (decoded-started)*1000, (transformed-decoded)*1000,
+                    (loaded-transformed)*1000, (perf_counter()-loaded)*1000)
 
         # Top-3 conditions by probability
         indexed = sorted(enumerate(proba), key=lambda x: x[1], reverse=True)[:3]
